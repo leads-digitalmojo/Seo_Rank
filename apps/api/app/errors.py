@@ -10,6 +10,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from core.providers.errors import BudgetExceeded, ProviderError
+
 _STATUS_TO_CODE = {
     401: "unauthorized",
     403: "forbidden",
@@ -70,7 +72,35 @@ async def _validation_error_handler(_: Request, exc: Exception) -> JSONResponse:
     )
 
 
+async def _budget_exceeded_handler(_: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, BudgetExceeded)
+    if exc.scope == "global":
+        message = "The platform's monthly spending cap has been reached. Ask an administrator."
+        details: dict[str, Any] = {"scope": "global"}
+    else:
+        message = "This would go over the organization's monthly budget. An owner can raise it."
+        details = {
+            "scope": "org",
+            "budget_usd": str(exc.budget_usd),
+            "spent_usd": str(exc.spent_usd),
+            "reserved_usd": str(exc.reserved_usd),
+            "estimate_usd": str(exc.estimate_usd),
+        }
+    return JSONResponse(status_code=409, content=error_body("budget_exceeded", message, details))
+
+
+async def _provider_error_handler(_: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, ProviderError)
+    # exc.detail may hold vendor text; it is logged by the provider layer, not returned.
+    return JSONResponse(
+        status_code=exc.status,
+        content=error_body(exc.code, str(exc), {"provider": exc.provider}),
+    )
+
+
 def install_error_handlers(app: FastAPI) -> None:
+    app.add_exception_handler(BudgetExceeded, _budget_exceeded_handler)
+    app.add_exception_handler(ProviderError, _provider_error_handler)
     app.add_exception_handler(ApiError, _api_error_handler)
     app.add_exception_handler(StarletteHTTPException, _http_error_handler)
     app.add_exception_handler(RequestValidationError, _validation_error_handler)

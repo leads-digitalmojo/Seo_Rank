@@ -30,6 +30,9 @@ ENDPOINTS = [
     ("GET", "/api/projects/{project}", None),
     ("PATCH", "/api/projects/{project}", {"name": "hacked"}),
     ("DELETE", "/api/projects/{project}", None),
+    ("GET", "/api/orgs/{org}/usage", None),
+    ("GET", "/api/orgs/{org}/usage/summary", None),
+    ("GET", "/api/orgs/{org}/usage/export.csv", None),
 ]
 
 

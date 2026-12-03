@@ -13,8 +13,10 @@ from app.auth import CurrentUser
 from app.errors import ApiError
 from app.pagination import encode_cursor, paginate
 from app.schemas import MemberOut, OrgCreate, OrgOut, OrgSummary, OrgUpdate, Page
+from app.services import usage
 from core.db.models import Organization, OrgMember, Profile, Role
 from core.settings import get_settings
+from core.usage.metering import set_current_budget
 
 logger = logging.getLogger(__name__)
 
@@ -27,12 +29,16 @@ def make_slug(name: str) -> str:
     return f"{base}-{secrets.token_hex(3)}"
 
 
-def org_out(org: Organization, role: str) -> OrgOut:
+async def org_out(session: AsyncSession, org: Organization, role: str) -> OrgOut:
+    spent, reserved = await usage.month_totals(session, org.id)
     return OrgOut(
         id=org.id,
         name=org.name,
         slug=org.slug,
         monthly_budget_usd=org.monthly_budget_usd,
+        spent_this_month_usd=spent,
+        reserved_this_month_usd=reserved,
+        budget_warning=usage.is_warning(org.monthly_budget_usd, spent, reserved),
         role=role,
         created_at=org.created_at,
     )
@@ -60,7 +66,7 @@ async def create_org(session: AsyncSession, user: CurrentUser, body: OrgCreate) 
     session.add(OrgMember(org_id=org.id, user_id=user.id, role=Role.owner))
     await session.commit()
     await session.refresh(org)
-    return org_out(org, Role.owner)
+    return await org_out(session, org, Role.owner)
 
 
 async def get_org(session: AsyncSession, user: CurrentUser, org_id: uuid.UUID) -> OrgOut:
@@ -68,7 +74,7 @@ async def get_org(session: AsyncSession, user: CurrentUser, org_id: uuid.UUID) -
     org = await session.get(Organization, org_id)
     if org is None:
         raise not_found()
-    return org_out(org, member.role)
+    return await org_out(session, org, member.role)
 
 
 async def update_org(
@@ -89,10 +95,11 @@ async def update_org(
             body.monthly_budget_usd,
         )
         org.monthly_budget_usd = body.monthly_budget_usd
+        await set_current_budget(session, org.id, body.monthly_budget_usd)
     if body.name is not None:
         org.name = body.name.strip()
     await session.commit()
-    return org_out(org, member.role)
+    return await org_out(session, org, member.role)
 
 
 async def list_members(

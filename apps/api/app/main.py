@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import health
 from app.errors import install_error_handlers
-from app.routes import invitations, me, orgs, projects
+from app.routes import invitations, me, orgs, projects, usage
 from core.settings import get_settings, require_production_settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -45,6 +45,7 @@ def create_app() -> FastAPI:
     api.include_router(orgs.router)
     api.include_router(invitations.router)
     api.include_router(projects.router)
+    api.include_router(usage.router)
 
     app.include_router(health.router)  # root /health for the container healthcheck
     app.include_router(api)

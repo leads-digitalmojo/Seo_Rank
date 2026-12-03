@@ -56,6 +56,9 @@ export function AppHeader({ orgId }: { orgId?: string }) {
               <Link href={`/app/${orgId}/members`} className="hover:text-foreground">
                 Members
               </Link>
+              <Link href={`/app/${orgId}/usage`} className="hover:text-foreground">
+                Usage
+              </Link>
             </nav>
           </>
         )}
