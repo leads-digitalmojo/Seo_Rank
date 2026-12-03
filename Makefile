@@ -1,5 +1,5 @@
 # Dhrona SEO Platform. Run `make help` for the list.
-.PHONY: help install dev test test-py test-web migrate smoke reconcile locations lint lint-py lint-web format
+.PHONY: help install dev test test-py test-web migrate smoke reconcile locations lint lint-py lint-web format deploy backup-drill
 
 help:
 	@echo "make install   Install Python (uv) and web (pnpm) dependencies"
@@ -11,6 +11,8 @@ help:
 	@echo "make locations Check the supported countries and languages (free)"
 	@echo "make lint      ruff + mypy + eslint + tsc"
 	@echo "make format    Auto-format Python code"
+	@echo "make deploy HOST=<user>@<server>  Deploy origin/main to the VPS (DEPLOY.md)"
+	@echo "make backup-drill KEY=<age key file>  Restore the newest backup locally and compare"
 
 install:
 	uv sync
@@ -58,3 +60,13 @@ lint-web:
 format:
 	uv run ruff format .
 	uv run ruff check --fix .
+
+# Production (DEPLOY.md). Ships origin/main after CI passed; never touches infra/.env.
+deploy:
+	@test -n "$(HOST)" || (echo "usage: make deploy HOST=<user>@<server> [APP_DIR=/opt/dhrona-seo]"; exit 2)
+	@./scripts/deploy.sh $(HOST) $(or $(APP_DIR),/opt/dhrona-seo)
+
+# Monthly: prove the newest Google Drive backup restores. KEY is the age private key file.
+backup-drill:
+	@test -n "$(KEY)" || (echo "usage: make backup-drill KEY=<age private key file>"; exit 2)
+	@eval "$$(uv run python scripts/env_export.py .env)"; ./scripts/backup/restore-drill.sh "$(KEY)"
