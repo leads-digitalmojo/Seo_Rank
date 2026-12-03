@@ -69,7 +69,7 @@ class Settings(BaseSettings):
     s3_bucket: str | None = None
 
     # ZeptoMail
-    zeptomail_api_url: str = "https://api.zeptomail.in/v1.1/email"
+    zeptomail_api_url: str = "https://api.zeptomail.com/v1.1/email"
     zeptomail_token: SecretStr | None = None
     email_from_address: str = "noreply@example.com"
     email_from_name: str = "Dhrona SEO"
