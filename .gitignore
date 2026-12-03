@@ -37,3 +37,9 @@ reference/open-seo/
 /infra/Caddyfile
 /infra/docker-compose.yml
 /infra/.env.example
+
+# Backups: rclone's Google Drive token and age keys never enter git.
+infra/rclone/
+rclone.conf
+*.age
+*age-key*.txt
