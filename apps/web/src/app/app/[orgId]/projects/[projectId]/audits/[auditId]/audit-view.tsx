@@ -92,7 +92,7 @@ export function AuditView() {
                 <h2 className="truncate text-lg font-semibold">
                   {a.start_url}
                 </h2>
-                <AuditStatusBadge status={a.status} />
+                <AuditStatusBadge status={a.status} progress={a.progress} />
               </div>
               <p className="text-sm text-muted-foreground">
                 Started {new Date(a.created_at).toLocaleString()}

@@ -17,12 +17,27 @@ const STATUS_LABEL: Record<AuditStatus, string> = {
   cancelled: "Cancelled",
 };
 
-export function AuditStatusBadge({ status }: { status: AuditStatus }) {
+// The worker's progress steps (packages/core/audit/job.py): 0-80 crawling pages,
+// 80-92 checking links to other sites, then page speed (if chosen) and scoring.
+function runningLabel(progress: number): string {
+  if (progress < 80) return "Crawling";
+  if (progress < 92) return "Checking outside links";
+  return "Page speed and scoring";
+}
+
+export function AuditStatusBadge({
+  status,
+  progress = 0,
+}: {
+  status: AuditStatus;
+  progress?: number;
+}) {
+  const label = status === "running" ? runningLabel(progress) : STATUS_LABEL[status];
   return (
     <span
       className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[status]}`}
     >
-      {STATUS_LABEL[status]}
+      {label}
     </span>
   );
 }

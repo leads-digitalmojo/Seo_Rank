@@ -77,7 +77,7 @@ export function AuditsView() {
                 {isActiveAudit(a.status) && (
                   <ProgressBar value={a.progress} className="w-32" />
                 )}
-                <AuditStatusBadge status={a.status} />
+                <AuditStatusBadge status={a.status} progress={a.progress} />
               </Link>
             </li>
           ))}
