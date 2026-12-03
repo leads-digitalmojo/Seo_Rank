@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     supabase_jwt_secret: SecretStr | None = None
     database_url: SecretStr | None = None
     database_url_direct: SecretStr | None = None
+    # Local Postgres used only by the test suite (must be localhost; see apps/api/tests).
+    test_database_url: str = "postgresql://localhost:5432/dhrona_test"
 
     # Redis
     redis_url: str = "redis://localhost:6379/0"
@@ -80,6 +82,21 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.app_env == "production"
+
+    @property
+    def jwks_url(self) -> str | None:
+        """SUPABASE_JWKS_URL, or derived from SUPABASE_URL when not set."""
+        if self.supabase_jwks_url:
+            return self.supabase_jwks_url
+        if self.supabase_url:
+            return f"{self.supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
+        return None
+
+    @property
+    def jwt_issuer(self) -> str | None:
+        if self.supabase_url:
+            return f"{self.supabase_url.rstrip('/')}/auth/v1"
+        return None
 
     @property
     def cors_origins(self) -> list[str]:

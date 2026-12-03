@@ -5,7 +5,7 @@ help:
 	@echo "make install   Install Python (uv) and web (pnpm) dependencies"
 	@echo "make dev       Run redis, api (:8000), worker and web (:3000)"
 	@echo "make test      Run all tests"
-	@echo "make migrate   Run Alembic migrations (from M1)"
+	@echo "make migrate   Apply database migrations (DATABASE_URL_DIRECT)"
 	@echo "make lint      ruff + mypy + eslint + tsc"
 	@echo "make format    Auto-format Python code"
 
@@ -25,12 +25,9 @@ test-py:
 test-web:
 	cd apps/web && pnpm typecheck
 
+# Uses DATABASE_URL_DIRECT from the root .env (or the environment).
 migrate:
-	@if [ -f apps/api/alembic.ini ]; then \
-		uv run alembic -c apps/api/alembic.ini upgrade head; \
-	else \
-		echo "No migrations yet: Alembic is set up in milestone M1."; \
-	fi
+	@eval "$$(uv run python scripts/env_export.py .env)"; uv run alembic -c apps/api/alembic.ini upgrade head
 
 lint: lint-py lint-web
 

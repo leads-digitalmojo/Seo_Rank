@@ -6,11 +6,16 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-# Load root .env if present (development settings only).
+# Load root .env if present. Parsed as dotenv (not shell), so values with spaces,
+# $, &, ! or quotes, such as database passwords, arrive unchanged.
 if [[ -f .env ]]; then
-  set -a; source .env; set +a
+  eval "$(uv run python scripts/env_export.py .env)"
 fi
 export REDIS_URL="${REDIS_URL:-redis://localhost:6379/0}"
+# The web app reads the public Supabase values under NEXT_PUBLIC_* names.
+export NEXT_PUBLIC_SUPABASE_URL="${NEXT_PUBLIC_SUPABASE_URL:-${SUPABASE_URL:-}}"
+export NEXT_PUBLIC_SUPABASE_ANON_KEY="${NEXT_PUBLIC_SUPABASE_ANON_KEY:-${SUPABASE_ANON_KEY:-}}"
+export NEXT_PUBLIC_API_BASE_URL="${NEXT_PUBLIC_API_BASE_URL:-${API_BASE_URL:-http://localhost:8000/api}}"
 
 mkdir -p .dev
 trap 'trap - EXIT INT TERM; echo; echo "Stopping..."; kill 0' EXIT INT TERM

@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { ApiStatus } from "@/components/api-status";
+import { Button } from "@/components/ui/button";
 
 const tools = [
   {
@@ -28,9 +30,11 @@ export default function Home() {
           What to fix, what to target, and where you rank.
         </h1>
         <p className="max-w-prose text-lg text-muted-foreground text-pretty">
-          An in-house SEO platform for Dhrona AI&apos;s sites. Sign-in arrives in the next
-          milestone.
+          An in-house SEO platform for Dhrona AI&apos;s sites.
         </p>
+        <Button size="lg" className="self-start" render={<Link href="/app" />} nativeButton={false}>
+          Open the app
+        </Button>
       </header>
 
       <section aria-labelledby="tools-heading" className="flex flex-col gap-6">

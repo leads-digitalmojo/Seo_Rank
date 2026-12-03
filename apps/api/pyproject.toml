@@ -11,6 +11,10 @@ dependencies = [
   "asyncpg>=0.30",
   "redis>=5.2",
   "httpx>=0.28",
+  "alembic>=1.14",
+  "psycopg[binary]>=3.2",
+  "pyjwt[crypto]>=2.10",
+  "email-validator>=2.2",
 ]
 
 [tool.uv.sources]

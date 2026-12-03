@@ -33,6 +33,7 @@ export async function apiFetch<T>(
       ...headers,
     },
   });
+  if (res.status === 204) return undefined as T;
   if (!res.ok) {
     let body: ApiErrorBody | null = null;
     try {

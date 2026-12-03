@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import health
 from app.errors import install_error_handlers
+from app.routes import invitations, me, orgs, projects
 from core.settings import get_settings, require_production_settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -33,14 +34,17 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_credentials=True,
-        allow_methods=["*"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type"],
     )
     install_error_handlers(app)
 
     api = APIRouter(prefix="/api")
     api.include_router(health.router)
-    # Feature routers are added here milestone by milestone (M1: me, orgs, projects ...).
+    api.include_router(me.router)
+    api.include_router(orgs.router)
+    api.include_router(invitations.router)
+    api.include_router(projects.router)
 
     app.include_router(health.router)  # root /health for the container healthcheck
     app.include_router(api)
