@@ -18,6 +18,7 @@ from core.providers.base import (
     KeywordIdeasResult,
     KeywordMetric,
     KeywordMetricsResult,
+    LighthouseResult,
     MonthlySearch,
     SerpItem,
     SerpResult,
@@ -366,6 +367,27 @@ class DataForSeoProvider:
         items = [_serp_item(i) for i in (result_block.get("items") or []) if isinstance(i, dict)]
         return SerpResult(status="done", items=[i for i in items if i is not None])
 
+    async def lighthouse(self, url: str, mobile: bool = False) -> LighthouseResult:
+        """Lighthouse report for one page (OnPage Lighthouse live). Never retried: the
+        call runs a real browser for tens of seconds and is billed even if we time out."""
+        payload = {
+            "url": url,
+            "for_mobile": mobile,
+            # The request names categories with underscores; the report keys them the
+            # Lighthouse way, with hyphens (see _lighthouse_score).
+            "categories": list(LIGHTHOUSE_CATEGORIES),
+        }
+        task, cost = await self._metered_post(
+            "lighthouse", LIGHTHOUSE_PATH, payload, self.estimate("lighthouse"), retry=False
+        )
+        report = (task.get("result") or [{}])[0] or {}
+        return LighthouseResult(
+            url=url,
+            cost_usd=cost,
+            raw=report,
+            **{c: _lighthouse_score(report, c) for c in LIGHTHOUSE_CATEGORIES},
+        )
+
     async def _metered_post(
         self,
         operation: str,
@@ -418,6 +440,18 @@ class DataForSeoProvider:
             await self.meter.release(reservation, message, units)
         logger.warning("DataForSEO task failed on %s: %s", path, message)
         raise error
+
+
+LIGHTHOUSE_PATH = "/v3/on_page/lighthouse/live/json"
+LIGHTHOUSE_CATEGORIES = ("performance", "seo", "accessibility", "best_practices")
+
+
+def _lighthouse_score(report: dict[str, Any], category: str) -> int | None:
+    """Lighthouse scores are 0 to 1 under categories["best-practices"] and so on."""
+    categories = report.get("categories") or {}
+    entry = categories.get(category.replace("_", "-")) or {}
+    score = entry.get("score")
+    return round(float(score) * 100) if isinstance(score, int | float) else None
 
 
 def _labs_market(country: str, language: str) -> dict[str, Any]:

@@ -11,7 +11,7 @@ to the interface in the milestone that first uses them:
 """
 
 from decimal import Decimal
-from typing import Protocol
+from typing import Any, Protocol
 
 from pydantic import BaseModel
 
@@ -124,6 +124,18 @@ class SerpResult(BaseModel):
     message: str | None = None
 
 
+class LighthouseResult(BaseModel):
+    """Lighthouse category scores, 0 to 100 (None when Lighthouse could not score it)."""
+
+    url: str
+    performance: int | None = None
+    seo: int | None = None
+    accessibility: int | None = None
+    best_practices: int | None = None
+    cost_usd: Decimal
+    raw: dict[str, Any] = {}  # the full Lighthouse report, stored as a file
+
+
 class AccountStatus(BaseModel):
     """Our own account at the provider (free to read)."""
 
@@ -150,6 +162,8 @@ class SeoDataProvider(Protocol):
     ) -> SerpSubmitResult: ...
 
     async def serp_collect(self, task_id: str) -> SerpResult: ...
+
+    async def lighthouse(self, url: str, mobile: bool = False) -> LighthouseResult: ...
 
     async def account_status(self) -> AccountStatus: ...
 

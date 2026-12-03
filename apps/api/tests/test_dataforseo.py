@@ -389,3 +389,31 @@ async def test_labs_rejects_a_language_the_country_does_not_have(usage_env) -> N
     with pytest.raises(ProviderRequestInvalid, match="not available"):
         await provider.domain_overview("example.com", "IS", "en", 10)  # Iceland: no Labs data
     assert fake.requests == []
+
+
+async def test_lighthouse_request_and_scores(usage_env) -> None:
+    # The request names categories with underscores; the report uses Lighthouse's keys.
+    report = {
+        "categories": {
+            "performance": {"score": 0.91},
+            "seo": {"score": 1},
+            "accessibility": {"score": 0.876},
+            "best-practices": {"score": None},
+        }
+    }
+    body = {
+        "status_code": 20000,
+        "cost": 0.005,
+        "tasks": [{"id": "t1", "status_code": 20000, "cost": 0.005, "result": [report]}],
+    }
+    fake = FakeDataForSeo(body)
+    result = await provider_for(usage_env, fake).lighthouse("https://example.com/")
+    sent = json.loads(fake.requests[0].content)[0]
+    assert fake.requests[0].url.path.endswith("/on_page/lighthouse/live/json")
+    assert sent["categories"] == ["performance", "seo", "accessibility", "best_practices"]
+    assert sent["for_mobile"] is False
+    assert (result.performance, result.seo, result.accessibility, result.best_practices) == (
+        91, 100, 88, None,
+    )  # fmt: skip
+    ev = only_event(usage_env)
+    assert (ev["status"], ev["actual_usd"]) == ("settled", D("0.005"))
