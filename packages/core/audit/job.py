@@ -71,7 +71,9 @@ MAX_ROBOTS_ROWS = 1000
 SITEMAP_FACTOR = 5  # read up to 5 x max_pages sitemap URLs (for orphan checks)
 BLOCKED_STREAK = 5  # this many 403/429 answers in a row: the site blocks us
 MAX_EXTERNAL_CHECKS = 500
-EXTERNAL_CONCURRENCY = 4
+EXTERNAL_CONCURRENCY = 8  # different sites mostly; each host still has its own throttle
+EXTERNAL_TIMEOUT = 8.0  # seconds; social sites often hang on bots, and a link check is a yes/no
+EXTERNAL_HEARTBEAT_EVERY = 10  # links: keeps progress moving and the sweeper away
 EXTERNAL_MAX_BYTES = 64 * 1024
 STALE_RUNNING = timedelta(minutes=30)
 STALE_QUEUED = timedelta(hours=1)
@@ -103,9 +105,11 @@ class AuditDeps:
 
 
 def default_fetcher_factory(settings: Settings) -> FetcherFactory:
-    def build(max_bytes: int = 5 * 1024 * 1024) -> SafeFetcher:
+    def build(max_bytes: int = 5 * 1024 * 1024, timeout: float = 15.0) -> SafeFetcher:
         policy = UrlPolicy(extra_ports=settings.crawler_extra_ports)
-        return SafeFetcher(settings.crawler_user_agent, policy, max_bytes=max_bytes)
+        return SafeFetcher(
+            settings.crawler_user_agent, policy, timeout=timeout, max_bytes=max_bytes
+        )
 
     return build
 
@@ -180,7 +184,7 @@ class Crawl:
     seen: set[str] = field(default_factory=set)
     queue: deque[tuple[str, int]] = field(default_factory=deque)
     sitemap_queue: deque[str] = field(default_factory=deque)
-    visits: int = 0  # page fetches started (the page limit counts these)
+    visits: int = 0  # page rows started (the page limit counts these; a redirect is two)
     saved_pages: int = 0
     robots_rows: int = 0
     in_flight: int = 0
@@ -510,6 +514,11 @@ async def _record(deps: AuditDeps, crawl: Crawl, url: str, depth: int, result: F
         and is_internal(landed, crawl.site_host)
         and landed not in crawl.seen
     ):
+        # The landing page is a second page row, so it counts toward the page limit.
+        if crawl.visits >= crawl.info.max_pages:
+            crawl.hit_page_limit = True
+            return
+        crawl.visits += 1
         crawl.seen.add(landed)
         content = await _content_page(crawl, landed, depth, result)
         crawl.buffer.append(content)
@@ -654,7 +663,9 @@ async def _check_external_links(deps: AuditDeps, info: AuditInfo) -> None:
     hosts: dict[str, Throttle] = {}
     done = 0
 
-    async with deps.fetcher_factory(max_bytes=EXTERNAL_MAX_BYTES) as fetcher:
+    async with deps.fetcher_factory(
+        max_bytes=EXTERNAL_MAX_BYTES, timeout=EXTERNAL_TIMEOUT
+    ) as fetcher:
 
         async def check(url: str) -> None:
             nonlocal done
@@ -672,7 +683,7 @@ async def _check_external_links(deps: AuditDeps, info: AuditInfo) -> None:
                     )
                     await session.commit()
                 done += 1
-                if done % 50 == 0:
+                if done % EXTERNAL_HEARTBEAT_EVERY == 0:
                     await _heartbeat(deps, info, progress=CRAWL_SHARE + 10 * done // len(urls))
 
         await asyncio.gather(*(check(u) for u in urls))

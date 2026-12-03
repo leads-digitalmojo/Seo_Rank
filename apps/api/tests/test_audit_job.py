@@ -107,6 +107,7 @@ class AuditEnv:
     def __init__(self, usage_env, site: FakeSite, storage=None, provider_factory=None) -> None:
         self.u = usage_env
         self.site = site
+        self.fetcher_timeouts: list[float] = []
         self.project_id = uuid.uuid4()
         run_sql(
             usage_env.db,
@@ -121,11 +122,13 @@ class AuditEnv:
                 raise OSError("no such host")
             return PUBLIC_IPS[host]
 
-        def fetcher(max_bytes: int = 5 * 1024 * 1024) -> SafeFetcher:
+        def fetcher(max_bytes: int = 5 * 1024 * 1024, timeout: float = 15.0) -> SafeFetcher:
+            self.fetcher_timeouts.append(timeout)
             return SafeFetcher(
                 "DhronaSEOBot/1.0",
                 UrlPolicy(resolve),
                 transport=httpx.MockTransport(site.handler),
+                timeout=timeout,
                 max_bytes=max_bytes,
             )
 
@@ -268,6 +271,25 @@ async def test_page_limit_stops_the_crawl_and_skips_orphan_checks(usage_env, sen
     assert audit["status"] == "done" and audit["hit_page_limit"]
     assert audit["pages_crawled"] == 5
     assert not any(code == "orphan_page" for code, _ in env.issues(audit_id))
+
+
+async def test_redirects_count_toward_the_page_limit(usage_env, sent_emails) -> None:
+    # Every link redirects, so each fetch would add two rows: never more than max_pages.
+    routes: dict[str, object] = {"example.com/": page("Home", *[f"/old{i}" for i in range(10)])}
+    for i in range(10):
+        routes[f"example.com/old{i}"] = redirect(f"/new{i}")
+        routes[f"example.com/new{i}"] = page(f"New {i}")
+    env = AuditEnv(usage_env, FakeSite(routes))
+    audit_id = env.create(max_pages=6)
+    audit = await env.run(audit_id)
+    assert audit["status"] == "done" and audit["hit_page_limit"]
+    assert len(env.pages(audit_id)) == audit["pages_crawled"] <= 6
+
+
+async def test_external_links_use_a_short_timeout(usage_env, sent_emails) -> None:
+    env = AuditEnv(usage_env, standard_site())
+    await env.run(env.create())
+    assert job.EXTERNAL_TIMEOUT in env.fetcher_timeouts
 
 
 async def test_every_fetched_page_is_saved(usage_env, sent_emails) -> None:
