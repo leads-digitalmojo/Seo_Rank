@@ -137,5 +137,8 @@ echo "==> Checks"
 docker compose version >/dev/null && echo "PASS docker compose installed" || echo "FAIL docker compose missing"
 ufw status | grep -q "Status: active" && echo "PASS ufw active" || echo "FAIL ufw not active"
 iptables -C INPUT -i br-seo-egress -j DROP 2>/dev/null && echo "PASS crawler firewall rules loaded" || echo "FAIL crawler firewall rules missing"
+# The private-range rules only work if Docker sends forwarded traffic through DOCKER-USER.
+iptables -C FORWARD -j DOCKER-USER 2>/dev/null && echo "PASS Docker uses the DOCKER-USER chain" \
+    || echo "FAIL Docker does not use DOCKER-USER (iptables backend off?): crawler private-range rules inactive"
 systemctl is-active --quiet fail2ban && echo "PASS fail2ban running" || echo "FAIL fail2ban not running"
 echo "Done. Log out and back in as $USER_NAME so the docker group applies."

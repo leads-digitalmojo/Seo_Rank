@@ -39,6 +39,8 @@ def gateway():
 results = []
 results.append(("worker reaches the internet (example.com:443)", connects("example.com", 443)))
 results.append(("worker reaches redis on the internal network", connects("redis", 6379)))
+# Metadata and 10.0.0.1 also "pass" where nothing listens there; the host check below
+# is the one that proves the firewall is active.
 results.append(("worker cannot reach cloud metadata (169.254.169.254)", not connects("169.254.169.254", 80)))
 gw = gateway()
 results.append(("worker cannot reach the host (SSH on its gateway)", gw is not None and not connects(gw, 22)))
@@ -50,7 +52,12 @@ for name, ok in results:
 raise SystemExit(1 if bad else 0)
 PY
 
-if [ -f rclone/rclone.conf ]; then pass "backups: rclone is configured"; else fail "backups: infra/rclone/rclone.conf missing (DEPLOY.md, step 7)"; fi
+# Backups are set up after the first deploy (DEPLOY.md, step 7): a NOTE until then.
+if [ -f rclone/rclone.conf ] && grep -q '^BACKUP_AGE_RECIPIENT=age1' .env; then
+    pass "backups: Google Drive and encryption key configured"
+else
+    echo "NOTE backups not configured yet (DEPLOY.md, step 7)"
+fi
 if [ -f /etc/cron.d/dhrona-backup ]; then pass "backups: nightly cron installed"; else fail "backups: cron missing (run server-setup.sh)"; fi
 
 exit $failed

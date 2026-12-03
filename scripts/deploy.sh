@@ -73,10 +73,19 @@ if [ -z "${ok:-}" ]; then
 fi
 
 DOMAIN=$(sed -n 's/^DOMAIN=//p' .env | tr -d '[:space:]')
-if curl -fsS --max-time 15 "https://$DOMAIN/health" | grep -q '"status":"ok"'; then
+# On the first deploy Caddy is still getting the certificate: allow about 90 seconds.
+public_ok=
+for _ in $(seq 1 18); do
+    if curl -fsS --max-time 10 "https://$DOMAIN/health" 2>/dev/null | grep -q '"status":"ok"'; then
+        public_ok=1; break
+    fi
+    sleep 5
+done
+if [ -n "$public_ok" ]; then
     echo "PASS https://$DOMAIN/health is ok"
 else
-    echo "FAIL https://$DOMAIN/health is not ok (DNS, firewall or certificate?)"
+    echo "FAIL https://$DOMAIN/health is not ok (DNS, firewall or certificate?). Caddy says:"
+    docker compose logs --tail 20 caddy
     exit 1
 fi
 

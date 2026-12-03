@@ -117,7 +117,11 @@ Every check should print `PASS`:
 - `https://<domain>/health` reports ok;
 - the crawler can reach the internet but not cloud metadata, the server, or private
   addresses;
-- backups are configured. This check fails until you finish step 7.
+- the nightly backup job is installed. Until you finish step 7, a `NOTE` line says
+  backups are not configured yet.
+
+On the first deploy, the HTTPS check can take up to a minute and a half while Caddy gets
+the certificate.
 
 Open `https://<domain>`, sign in, and add the first real project.
 

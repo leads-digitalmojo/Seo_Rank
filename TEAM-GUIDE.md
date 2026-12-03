@@ -14,7 +14,7 @@ the address.
   | Role | Can do |
   |---|---|
   | Owner | Everything, including the monthly budget and other owners |
-  | Admin | Add and remove projects; invite members and viewers |
+  | Admin | Run every tool; add and remove projects; invite members and viewers |
   | Member | Run the tools that cost money: research, rank checks, audits |
   | Viewer | Read everything, run nothing |
 
