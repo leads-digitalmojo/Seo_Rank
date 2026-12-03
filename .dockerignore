@@ -1,0 +1,31 @@
+# One build context (the repo root) for every image. On the server this folder also
+# holds infra/.env, so secrets are excluded here first; CI checks they stay out.
+**/.env
+**/.env.*
+!**/.env.example
+infra/
+*.pem
+*.key
+*.age
+
+# Not needed in any image
+.git/
+.github/
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+**/node_modules/
+**/.next/
+**/*.tsbuildinfo
+**/tests/
+**/.DS_Store
+.dev/
+*.log
+
+# Local-only build kit
+CLAUDE.md
+docs/
+prompts/
+reference/
