@@ -139,14 +139,16 @@ jobs:
       - name: Backup dumps, encrypts and can be decrypted and read back
         run: |
           mkdir -p backup-test/out && touch backup-test/rclone.conf
-          docker run --rm -v "$PWD/backup-test:/t" --entrypoint age-keygen dhrona-backup -o /t/key.txt
-          recipient=$(grep -o 'age1[0-9a-z]*' backup-test/key.txt)
+          # The key file is root-only; the public key is also printed on stderr.
+          recipient=$(docker run --rm -v "$PWD/backup-test:/t" --entrypoint age-keygen \
+            dhrona-backup -o /t/key.txt 2>&1 | grep -o 'age1[0-9a-z]*')
           docker run --rm --network host -v "$PWD/backup-test:/t" \
             -e DATABASE_URL_DIRECT="$DB_URL" -e BACKUP_AGE_RECIPIENT="$recipient" \
             -e BACKUP_RCLONE_REMOTE=/t/out -e RCLONE_CONFIG=/t/rclone.conf dhrona-backup
           file=$(ls backup-test/out/*.dump.age)
           docker run --rm -v "$PWD/backup-test:/t" --entrypoint sh dhrona-backup -c \
-            "age -d -i /t/key.txt '/t/out/$(basename "$file")' | pg_restore --list > /t/list.txt"
+            "age -d -i /t/key.txt '/t/out/$(basename "$file")' | pg_restore --list > /t/list.txt \
+             && chmod a+r /t/list.txt"
           grep -q "TABLE DATA public organizations" backup-test/list.txt
           grep -q "TABLE DATA auth users" backup-test/list.txt
           ! grep -q "$LEAK_MARKER" backup-test/list.txt
