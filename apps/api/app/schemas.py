@@ -95,14 +95,14 @@ class ProjectCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     domain: str = Field(min_length=1, max_length=300)
     country_code: str = Field(pattern=r"^[A-Za-z]{2}$")
-    language_code: str = Field(pattern=r"^[A-Za-z]{2,3}$")
+    language_code: str = Field(pattern=r"^[A-Za-z]{2,3}(-[A-Za-z]{2})?$")
 
 
 class ProjectUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     domain: str | None = Field(default=None, min_length=1, max_length=300)
     country_code: str | None = Field(default=None, pattern=r"^[A-Za-z]{2}$")
-    language_code: str | None = Field(default=None, pattern=r"^[A-Za-z]{2,3}$")
+    language_code: str | None = Field(default=None, pattern=r"^[A-Za-z]{2,3}(-[A-Za-z]{2})?$")
 
 
 class ProjectOut(BaseModel):
@@ -155,3 +155,120 @@ class UsageSummary(BaseModel):
     by_provider: list[UsageBucket]
     by_project: list[UsageBucket]
     by_day: list[UsageBucket]
+
+
+# ---------------------------------------------------------------- keyword research (M3)
+
+CountryCode = Field(default=None, pattern=r"^[A-Za-z]{2}$")
+LanguageCode = Field(default=None, pattern=r"^[A-Za-z]{2,3}(-[A-Za-z]{2})?$")
+
+
+class LocationOut(BaseModel):
+    country_code: str
+    name: str
+    languages: list[str]
+
+
+class PaidEstimate(BaseModel):
+    """Answer to ?dry_run=true: what the call would cost, and whether it fits."""
+
+    estimate_usd: Decimal  # 0 when a cached result would be returned
+    cached: bool
+    cached_id: uuid.UUID | None = None
+    remaining_usd: Decimal  # what the org can still spend this month
+    allowed: bool  # estimate fits the remaining budget
+
+
+class ResearchRequest(BaseModel):
+    seed: str = Field(min_length=1, max_length=200)
+    limit: int = Field(default=100, ge=1, le=1000)
+    country_code: str | None = CountryCode  # default: the project's
+    language_code: str | None = LanguageCode
+    # Also fetch Google Ads volume for the results (one more, flat-priced request).
+    exact_volume: bool = False
+
+
+class ResearchResultOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    keyword: str
+    search_volume: int | None
+    ads_search_volume: int | None
+    cpc: float | None
+    competition: float | None
+    competition_level: str | None
+    difficulty: int | None
+    intent: str | None
+    trend: list[dict[str, object]]
+
+
+class ResearchRunSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    project_id: uuid.UUID
+    seed: str
+    country_code: str
+    language_code: str
+    result_limit: int
+    exact_volume: bool
+    status: str
+    total_count: int | None
+    result_count: int
+    cost_usd: Decimal
+    created_at: datetime
+
+
+class ResearchRunOut(ResearchRunSummary):
+    cached: bool = False  # True when this run was reused instead of paying again
+    note: str | None = None  # e.g. exact volume skipped because the budget ran out
+    results: list[ResearchResultOut] = []
+
+
+class DomainOverviewRequest(BaseModel):
+    domain: str | None = Field(default=None, max_length=253)  # default: the project's
+    country_code: str | None = CountryCode
+    language_code: str | None = LanguageCode
+    top_limit: int = Field(default=100, ge=0, le=1000)
+
+
+class DomainOverviewSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    project_id: uuid.UUID
+    domain: str
+    country_code: str
+    language_code: str
+    cost_usd: Decimal
+    fetched_at: datetime
+
+
+class DomainOverviewOut(DomainOverviewSummary):
+    data: dict[str, object]
+    cached: bool = False
+
+
+class TrackKeywordsRequest(BaseModel):
+    keywords: list[str] = Field(min_length=1, max_length=100)
+    country_code: str | None = CountryCode
+    language_code: str | None = LanguageCode
+    device: Literal["desktop", "mobile"] = "desktop"
+
+
+class TrackedKeywordOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    project_id: uuid.UUID
+    keyword: str
+    country_code: str
+    language_code: str
+    device: str
+    created_at: datetime
+
+
+class TrackKeywordsResult(BaseModel):
+    added: int  # newly tracked (or re-activated)
+    already_tracked: int
+    items: list[TrackedKeywordOut]

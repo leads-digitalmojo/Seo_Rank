@@ -38,6 +38,10 @@ SUPABASE_URL = "https://test-project.supabase.co"
 ISSUER = f"{SUPABASE_URL}/auth/v1"
 KID = "test-key-1"
 TABLES = [
+    "keyword_research_results",
+    "keyword_research_runs",
+    "domain_overviews",
+    "tracked_keywords",
     "usage_events",
     "org_budget_months",
     "provider_balance_snapshots",
@@ -154,15 +158,38 @@ def make_user(db: str) -> Any:
     return _make
 
 
+class MemoryRateLimiter:
+    """In-process stand-in for the Redis rate limiter."""
+
+    def __init__(self) -> None:
+        self.counts: dict[str, int] = {}
+
+    async def hit(self, key: str, limit: int, window_seconds: int) -> bool:
+        self.counts[key] = self.counts.get(key, 0) + 1
+        return self.counts[key] <= limit
+
+
+def _no_dataforseo() -> Any:
+    def build(ctx: Any) -> Any:
+        raise AssertionError("this test made a DataForSEO call; give it a fake provider")
+
+    return build
+
+
 @pytest.fixture
-async def api(db: str, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[httpx.AsyncClient]:
-    """Async client for the real app, wired to the local test database."""
+def app_instance(db: str, monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
+    """The real app, wired to the local test database. Paid providers are replaced:
+    any DataForSEO call fails the test unless the test installs a fake."""
+    from app.providers import get_dataforseo_factory, get_meter
+    from app.ratelimit import get_rate_limiter
+
     monkeypatch.setenv("APP_ENV", "test")
     monkeypatch.setenv("DATABASE_URL", db)
     monkeypatch.setenv("SUPABASE_URL", SUPABASE_URL)
     monkeypatch.setenv("APP_BASE_URL", "http://localhost:3000")
     monkeypatch.delenv("ZEPTOMAIL_TOKEN", raising=False)
-    for fn in (get_settings, get_engine, get_sessionmaker):
+    caches = (get_settings, get_engine, get_sessionmaker, get_meter)
+    for fn in caches:
         fn.cache_clear()
 
     async def fetch() -> dict[str, Any]:
@@ -170,14 +197,23 @@ async def api(db: str, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[httpx.A
 
     monkeypatch.setattr(auth_module, "jwks_cache", auth_module.JwksCache(fetch=fetch))
     app = create_app()
-    transport = httpx.ASGITransport(app=app)
+    limiter = MemoryRateLimiter()
+    app.dependency_overrides[get_rate_limiter] = lambda: limiter
+    app.dependency_overrides[get_dataforseo_factory] = _no_dataforseo
+    yield app
+    for fn in caches:
+        fn.cache_clear()
+
+
+@pytest.fixture
+async def api(app_instance: Any) -> AsyncIterator[httpx.AsyncClient]:
+    """Async client for the real app (see app_instance)."""
+    transport = httpx.ASGITransport(app=app_instance)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         yield client
     engine = get_engine()
     if engine is not None:
         await engine.dispose()
-    for fn in (get_settings, get_engine, get_sessionmaker):
-        fn.cache_clear()
 
 
 # ---------------------------------------------------------------- metering

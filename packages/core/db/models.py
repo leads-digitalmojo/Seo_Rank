@@ -6,11 +6,14 @@ from decimal import Decimal
 from enum import StrEnum
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
+    Float,
     ForeignKey,
     Index,
+    Integer,
     Numeric,
     String,
     Text,
@@ -210,3 +213,147 @@ class ProviderBalanceSnapshot(Base):
     balance_usd: Mapped[Decimal] = mapped_column(USD, nullable=False)
     total_deposited_usd: Mapped[Decimal] = mapped_column(USD, nullable=False)
     taken_at: Mapped[datetime] = created_at_col()
+
+
+# ---------------------------------------------------------------------------
+# Keyword research, domain overview and tracked keywords (docs/04, M3).
+# Every row made by a paid call keeps its cost_usd so spend can be traced.
+# ---------------------------------------------------------------------------
+
+
+class KeywordResearchRun(Base):
+    """One keyword research for a seed. Reused for 24 hours (see services/research)."""
+
+    __tablename__ = "keyword_research_runs"
+    __table_args__ = (
+        Index("ix_keyword_research_runs_org_project_created", "org_id", "project_id", "created_at"),
+        Index(
+            "ix_keyword_research_runs_cache",
+            "org_id",
+            "project_id",
+            "seed_key",
+            "country_code",
+            "language_code",
+            "created_at",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    seed: Mapped[str] = mapped_column(String(200), nullable=False)  # as the user typed it
+    seed_key: Mapped[str] = mapped_column(String(200), nullable=False)  # trimmed, lowercased
+    country_code: Mapped[str] = mapped_column(String(2), nullable=False)
+    language_code: Mapped[str] = mapped_column(String(8), nullable=False)
+    result_limit: Mapped[int] = mapped_column(Integer, nullable=False)
+    exact_volume: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    total_count: Mapped[int | None] = mapped_column(Integer)  # ideas DataForSEO has in total
+    result_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    cost_usd: Mapped[Decimal] = mapped_column(USD, nullable=False, server_default="0")
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("profiles.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = created_at_col()
+
+
+class KeywordResearchResult(Base):
+    __tablename__ = "keyword_research_results"
+    __table_args__ = (
+        Index("ix_keyword_research_results_org_run_rank", "org_id", "run_id", "rank"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("keyword_research_runs.id", ondelete="CASCADE"), nullable=False
+    )
+    rank: Mapped[int] = mapped_column(Integer, nullable=False)  # order DataForSEO returned
+    keyword: Mapped[str] = mapped_column(Text, nullable=False)
+    search_volume: Mapped[int | None] = mapped_column(Integer)
+    cpc: Mapped[float | None] = mapped_column(Float)
+    competition: Mapped[float | None] = mapped_column(Float)  # 0 to 1
+    competition_level: Mapped[str | None] = mapped_column(String(16))
+    difficulty: Mapped[int | None] = mapped_column(Integer)  # 0 to 100
+    intent: Mapped[str | None] = mapped_column(String(24))
+    # Monthly volumes, newest first: [{"year": 2026, "month": 10, "search_volume": 880}, ...]
+    trend: Mapped[list[dict[str, object]]] = mapped_column(
+        JSONB, nullable=False, server_default="[]"
+    )
+    # Google Ads volume, only when the run asked for exact volume.
+    ads_search_volume: Mapped[int | None] = mapped_column(Integer)
+
+
+class DomainOverviewRecord(Base):
+    """A domain's estimated traffic and top keywords. `data` is our normalized
+    DomainOverview model (core.providers.base), never vendor JSON."""
+
+    __tablename__ = "domain_overviews"
+    __table_args__ = (
+        Index("ix_domain_overviews_org_project_fetched", "org_id", "project_id", "fetched_at"),
+        Index(
+            "ix_domain_overviews_cache",
+            "org_id",
+            "project_id",
+            "domain",
+            "country_code",
+            "language_code",
+            "fetched_at",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    domain: Mapped[str] = mapped_column(String(253), nullable=False)
+    country_code: Mapped[str] = mapped_column(String(2), nullable=False)
+    language_code: Mapped[str] = mapped_column(String(8), nullable=False)
+    data: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False)
+    cost_usd: Mapped[Decimal] = mapped_column(USD, nullable=False, server_default="0")
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("profiles.id", ondelete="SET NULL")
+    )
+    fetched_at: Mapped[datetime] = created_at_col()
+
+
+class Device(StrEnum):
+    desktop = "desktop"
+    mobile = "mobile"
+
+
+class TrackedKeyword(Base):
+    """A keyword whose ranking a project follows. Rank checks arrive in M4."""
+
+    __tablename__ = "tracked_keywords"
+    __table_args__ = (
+        UniqueConstraint("project_id", "keyword", "country_code", "device"),
+        CheckConstraint(f"device IN ({_values(Device)})", name="device_valid"),
+        Index("ix_tracked_keywords_org_project", "org_id", "project_id"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    keyword: Mapped[str] = mapped_column(Text, nullable=False)
+    country_code: Mapped[str] = mapped_column(String(2), nullable=False)
+    language_code: Mapped[str] = mapped_column(String(8), nullable=False)
+    device: Mapped[str] = mapped_column(String(8), nullable=False, server_default="desktop")
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("profiles.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = created_at_col()

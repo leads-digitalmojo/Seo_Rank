@@ -2,6 +2,7 @@
 
 import uuid
 
+import psycopg
 import pytest
 
 from .test_orgs import create_org
@@ -9,13 +10,49 @@ from .test_orgs import create_org
 PROJECT = {"name": "A site", "domain": "a.example.com", "country_code": "IN", "language_code": "en"}
 
 
+def add_research_rows(db: str, org_id: str, project_id: str) -> dict[str, str]:
+    """A keyword research run, a domain overview and a tracked keyword in one project."""
+    ids = {"run": str(uuid.uuid4()), "overview": str(uuid.uuid4()), "tracked": str(uuid.uuid4())}
+    with psycopg.connect(db, autocommit=True) as conn:
+        conn.execute(
+            "INSERT INTO keyword_research_runs (id, org_id, project_id, seed, seed_key, "
+            "country_code, language_code, result_limit, status, result_count, cost_usd) "
+            "VALUES (%s, %s, %s, 'secret seed', 'secret seed', 'IN', 'en', 10, 'done', 1, 0.01)",
+            (ids["run"], org_id, project_id),
+        )
+        conn.execute(
+            "INSERT INTO keyword_research_results (id, org_id, run_id, rank, keyword) "
+            "VALUES (%s, %s, %s, 1, 'secret keyword')",
+            (str(uuid.uuid4()), org_id, ids["run"]),
+        )
+        conn.execute(
+            "INSERT INTO domain_overviews (id, org_id, project_id, domain, country_code, "
+            "language_code, data, cost_usd) VALUES (%s, %s, %s, 'a.example.com', 'IN', 'en', "
+            "'{\"top_limit\": 100}', 0.03)",
+            (ids["overview"], org_id, project_id),
+        )
+        conn.execute(
+            "INSERT INTO tracked_keywords (id, org_id, project_id, keyword, country_code, "
+            "language_code) VALUES (%s, %s, %s, 'secret keyword', 'IN', 'en')",
+            (ids["tracked"], org_id, project_id),
+        )
+    return ids
+
+
 @pytest.fixture
-async def two_orgs(api, make_user):
+async def two_orgs(api, db, make_user):
     alice, bob = make_user(), make_user()
     org_a = await create_org(api, alice, "Org A")
     await create_org(api, bob, "Org B")
     res = await api.post(f"/api/orgs/{org_a['id']}/projects", json=PROJECT, headers=alice.headers)
-    return {"alice": alice, "bob": bob, "org_a": org_a["id"], "project_a": res.json()["id"]}
+    project_id = res.json()["id"]
+    return {
+        "alice": alice,
+        "bob": bob,
+        "org_a": org_a["id"],
+        "project_a": project_id,
+        **add_research_rows(db, org_a["id"], project_id),
+    }
 
 
 ENDPOINTS = [
@@ -33,13 +70,29 @@ ENDPOINTS = [
     ("GET", "/api/orgs/{org}/usage", None),
     ("GET", "/api/orgs/{org}/usage/summary", None),
     ("GET", "/api/orgs/{org}/usage/export.csv", None),
+    ("POST", "/api/projects/{project}/keywords/research", {"seed": "x"}),
+    ("POST", "/api/projects/{project}/keywords/research?dry_run=true", {"seed": "x"}),
+    ("GET", "/api/projects/{project}/keywords/research", None),
+    ("GET", "/api/keyword-research/{run}", None),
+    ("POST", "/api/projects/{project}/domain-overview", {}),
+    ("POST", "/api/projects/{project}/domain-overview?dry_run=true", {}),
+    ("GET", "/api/projects/{project}/domain-overviews", None),
+    ("GET", "/api/domain-overviews/{overview}", None),
+    ("GET", "/api/projects/{project}/tracked-keywords", None),
+    ("POST", "/api/projects/{project}/tracked-keywords", {"keywords": ["x"]}),
+    ("DELETE", "/api/tracked-keywords/{tracked}", None),
 ]
 
 
 @pytest.mark.parametrize(("method", "path", "body"), ENDPOINTS)
 async def test_other_org_gets_404(api, two_orgs, method, path, body) -> None:
     url = path.format(
-        org=two_orgs["org_a"], project=two_orgs["project_a"], alice=two_orgs["alice"].id
+        org=two_orgs["org_a"],
+        project=two_orgs["project_a"],
+        alice=two_orgs["alice"].id,
+        run=two_orgs["run"],
+        overview=two_orgs["overview"],
+        tracked=two_orgs["tracked"],
     )
     res = await api.request(method, url, json=body, headers=two_orgs["bob"].headers)
     assert res.status_code == 404, (method, url, res.text)
@@ -48,7 +101,14 @@ async def test_other_org_gets_404(api, two_orgs, method, path, body) -> None:
 
 @pytest.mark.parametrize(("method", "path", "body"), ENDPOINTS)
 async def test_unknown_ids_get_404(api, two_orgs, method, path, body) -> None:
-    url = path.format(org=uuid.uuid4(), project=uuid.uuid4(), alice=uuid.uuid4())
+    url = path.format(
+        org=uuid.uuid4(),
+        project=uuid.uuid4(),
+        alice=uuid.uuid4(),
+        run=uuid.uuid4(),
+        overview=uuid.uuid4(),
+        tracked=uuid.uuid4(),
+    )
     res = await api.request(method, url, json=body, headers=two_orgs["alice"].headers)
     assert res.status_code == 404
 

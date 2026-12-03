@@ -63,6 +63,22 @@ async def test_rls_limits_usage_rows_to_members(api, db, two_orgs) -> None:  # n
         assert count(db, "authenticated", bob, table) == 0
 
 
+async def test_rls_limits_research_rows_to_members(api, db, two_orgs) -> None:  # noqa: F811
+    # two_orgs put one row of each in Org A's project.
+    alice, bob = str(two_orgs["alice"].id), str(two_orgs["bob"].id)
+    for table in RESEARCH_TABLES:
+        assert count(db, "authenticated", alice, table) == 1
+        assert count(db, "authenticated", bob, table) == 0
+
+
+RESEARCH_TABLES = (
+    "keyword_research_runs",
+    "keyword_research_results",
+    "domain_overviews",
+    "tracked_keywords",
+)
+
+
 @pytest.mark.parametrize(
     "table",
     [
@@ -75,6 +91,7 @@ async def test_rls_limits_usage_rows_to_members(api, db, two_orgs) -> None:  # n
         "usage_events",
         "org_budget_months",
         "provider_balance_snapshots",
+        *RESEARCH_TABLES,
     ],
 )
 def test_anon_has_no_access(db, table) -> None:
@@ -99,6 +116,12 @@ def test_anon_has_no_access(db, table) -> None:
         "estimated_usd, status) VALUES (gen_random_uuid(), gen_random_uuid(), 'dataforseo', "
         "'x', 'x', 0, 'settled')",
         "DELETE FROM public.usage_events",
+        "UPDATE public.keyword_research_runs SET cost_usd = 0",
+        "DELETE FROM public.keyword_research_results",
+        "UPDATE public.domain_overviews SET data = '{}'",
+        "INSERT INTO public.tracked_keywords (id, org_id, project_id, keyword, country_code, "
+        "language_code) VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), "
+        "'x', 'IN', 'en')",
     ],
 )
 def test_authenticated_cannot_write_or_read_internal_tables(db, sql) -> None:
