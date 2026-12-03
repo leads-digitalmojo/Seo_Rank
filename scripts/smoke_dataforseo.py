@@ -185,6 +185,18 @@ async def main(args: argparse.Namespace) -> int:
         if args.serp:
             exit_code = max(exit_code, await check_serp(provider, recorder, args))
 
+        if args.lighthouse:
+            print(f"Lighthouse for {args.lighthouse} (estimate ${provider.estimate('lighthouse')})")
+            report = await provider.lighthouse(args.lighthouse)
+            print(
+                f"  charged ${report.cost_usd}; performance {report.performance}, "
+                f"seo {report.seo}, accessibility {report.accessibility}, "
+                f"best practices {report.best_practices}"
+            )
+            if report.performance is None and report.seo is None:
+                print("  no scores parsed: check the response shape", file=sys.stderr)
+                exit_code = 1
+
         if args.anthropic:
             claude = AnthropicClient(meter, ctx, settings)
             message = await claude.create(
@@ -278,6 +290,7 @@ if __name__ == "__main__":
     )
     parser.add_argument("--serp", help="also check where this domain ranks for --seed (top 10)")
     parser.add_argument("--prove-block", action="store_true", help="show a refused call")
+    parser.add_argument("--lighthouse", help="also score this page with Lighthouse (about $0.005)")
     parser.add_argument("--record-serp", help="save the raw SERP response here")
     parser.add_argument("--record", help="save the raw Labs response here (test fixture)")
     sys.exit(asyncio.run(main(parser.parse_args())))
