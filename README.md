@@ -23,4 +23,16 @@ make test && make lint
 ```
 API docs: http://localhost:8000/api/docs. Health: http://localhost:8000/health.
 
+## Paid providers and cost control
+Every DataForSEO and Anthropic call goes through `packages/core/providers/` and is metered:
+estimate, reserve against the org's monthly budget, call, then settle on the real cost in
+`usage_events`. Prices live only in `providers/dataforseo/pricing.py` and
+`providers/anthropic/pricing.py`.
+
+```
+make smoke ORG=<org id>                       # one real Labs call (about $0.01), metered
+make smoke ORG=<org id> ARGS="--prices"       # also check pricing.py against the account
+make reconcile                                # weekly: metered spend vs DataForSEO's charges
+```
+
 Inspired by [OpenSEO](https://github.com/every-app/open-seo) (MIT).
