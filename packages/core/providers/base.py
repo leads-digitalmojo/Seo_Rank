@@ -91,6 +91,39 @@ class DomainOverview(BaseModel):
     cost_usd: Decimal
 
 
+class SerpTask(BaseModel):
+    """One Google organic search to queue. `tag` comes back with the result."""
+
+    tag: str
+    keyword: str
+    device: str = "desktop"  # desktop / mobile
+
+
+class SubmittedTask(BaseModel):
+    tag: str
+    task_id: str | None = None  # None when DataForSEO rejected this task
+    error: str | None = None
+
+
+class SerpSubmitResult(BaseModel):
+    tasks: list[SubmittedTask]
+    cost_usd: Decimal
+
+
+class SerpItem(BaseModel):
+    type: str  # organic, paid, local_pack, people_also_ask, ...
+    rank_group: int | None = None  # position among results of the same type
+    rank_absolute: int | None = None  # position counting every element on the page
+    domain: str | None = None
+    url: str | None = None
+
+
+class SerpResult(BaseModel):
+    status: str  # pending / done / failed
+    items: list[SerpItem] = []
+    message: str | None = None
+
+
 class AccountStatus(BaseModel):
     """Our own account at the provider (free to read)."""
 
@@ -111,6 +144,12 @@ class SeoDataProvider(Protocol):
     async def domain_overview(
         self, domain: str, country: str, language: str, top_limit: int
     ) -> DomainOverview: ...
+
+    async def serp_submit(
+        self, tasks: list[SerpTask], country: str, language: str, depth: int
+    ) -> SerpSubmitResult: ...
+
+    async def serp_collect(self, task_id: str) -> SerpResult: ...
 
     async def account_status(self) -> AccountStatus: ...
 

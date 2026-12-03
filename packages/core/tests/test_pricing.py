@@ -17,6 +17,14 @@ def test_labs_price_per_request_and_row() -> None:
     assert pricing.estimate("domain_overview", limit=0) == D("0.01212")  # totals only
 
 
+def test_rank_check_pricing() -> None:
+    # Standard queue, top 30, with resolve_poisoned_results: 2 first pages + 2 extra pages.
+    assert pricing.serp_task_usd("shoes", depth=30, resolve_poisoned=True) == D("0.0021")
+    assert pricing.estimate(
+        "serp_submit", keywords=["a", "b"], depth=30, resolve_poisoned=True
+    ) == D("0.0042")
+
+
 def test_serp_pricing() -> None:
     assert pricing.serp_task_usd("seo tools", depth=10) == D("0.0006")
     assert pricing.serp_task_usd("seo tools", depth=20) == D("0.00105")

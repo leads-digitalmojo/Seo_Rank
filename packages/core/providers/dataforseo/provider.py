@@ -8,6 +8,7 @@ import logging
 import re
 from decimal import Decimal
 from typing import Any
+from urllib.parse import urlsplit
 
 from core.providers.base import (
     AccountStatus,
@@ -18,12 +19,18 @@ from core.providers.base import (
     KeywordMetric,
     KeywordMetricsResult,
     MonthlySearch,
+    SerpItem,
+    SerpResult,
+    SerpSubmitResult,
+    SerpTask,
+    SubmittedTask,
 )
 from core.providers.dataforseo import pricing
 from core.providers.dataforseo.client import (
     NO_RESULTS,
     OK,
     PROVIDER,
+    TASK_CREATED,
     CallFailed,
     CallResult,
     DataForSeoClient,
@@ -39,7 +46,11 @@ KEYWORD_IDEAS_PATH = "/v3/dataforseo_labs/google/keyword_ideas/live"
 DOMAIN_RANK_OVERVIEW_PATH = "/v3/dataforseo_labs/google/domain_rank_overview/live"
 RANKED_KEYWORDS_PATH = "/v3/dataforseo_labs/google/ranked_keywords/live"
 ADS_SEARCH_VOLUME_PATH = "/v3/keywords_data/google_ads/search_volume/live"
+SERP_TASK_POST_PATH = "/v3/serp/google/organic/task_post"
+SERP_TASK_GET_PATH = "/v3/serp/google/organic/task_get/advanced/"
 USER_DATA_PATH = "/v3/appendix/user_data"
+# task_get codes meaning "not finished yet": Task Created, Task Handed, Task In Queue.
+TASK_IN_PROGRESS = {20100, 40601, 40602}
 MAX_KEYWORD_IDEAS = 1000
 MAX_TOP_KEYWORDS = 1000
 
@@ -55,6 +66,9 @@ ADS_LANGUAGES = set(
     "ms no pl pt ro ru sr sk sl es sv tl ta te th tr uk ur vi".split()
 )
 ADS_LANGUAGE_ALIASES = {"nb": "no", "he": "iw", "zh-cn": "zh_CN", "zh-tw": "zh_TW"}
+
+
+_GOOGLE_HOST = re.compile(r"^(www\.)?google\.[a-z.]+$")
 
 
 def is_ads_keyword(keyword: str) -> bool:
@@ -248,6 +262,110 @@ class DataForSeoProvider:
         overview.cost_usd = cost + ranked_cost
         return overview
 
+    async def serp_submit(
+        self, tasks: list[SerpTask], country: str, language: str, depth: int
+    ) -> SerpSubmitResult:
+        """Queue up to 100 Google organic searches (standard queue, the cheapest).
+
+        Paid when posted, so one reservation covers the POST and is settled with the
+        cost DataForSEO reports for all its entries. Never retried: a POST that may
+        have reached DataForSEO could create (and bill) the tasks twice.
+        """
+        if not tasks or len(tasks) > pricing.SERP_MAX_TASKS_PER_POST:
+            raise ValueError(f"1 to {pricing.SERP_MAX_TASKS_PER_POST} tasks per post")
+        try:
+            location = location_code(country)
+        except ValueError as exc:
+            raise ProviderRequestInvalid(str(exc), provider=PROVIDER) from exc
+        depth = max(10, min(100, depth))
+        payload = [
+            {
+                "keyword": t.keyword,
+                "location_code": location,
+                "language_code": language,
+                "device": t.device,
+                "os": "windows" if t.device == "desktop" else "android",
+                "depth": depth,
+                # DataForSEO swaps in Google's plain results when it was served a
+                # fake ("poisoned") page that leaves out sites that really rank.
+                "resolve_poisoned_results": True,
+                "tag": t.tag,
+            }
+            for t in tasks
+        ]
+        estimate = pricing.estimate(
+            "serp_submit", keywords=[t.keyword for t in tasks], depth=depth, resolve_poisoned=True
+        )
+        reservation = await self.meter.reserve(
+            self.ctx, PROVIDER, SERP_TASK_POST_PATH, estimate, units={"tasks": len(tasks)}
+        )
+        try:
+            result = await self.client.post(SERP_TASK_POST_PATH, payload, retry=False)
+        except CallFailed as failed:
+            units: dict[str, object] = {"attempts": [a.as_dict() for a in failed.attempts]}
+            message = f"{type(failed.error).__name__}: {failed.error.detail or failed.error}"
+            if failed.billable:
+                await self.meter.settle_failed(reservation, message, failed.cost_usd, units)
+            else:
+                await self.meter.release(reservation, message, units)
+            raise failed.error from failed
+        except BaseException:
+            await self.meter.settle_failed(reservation, "unexpected error during call")
+            raise
+
+        submitted: list[SubmittedTask] = []
+        known = {t.tag for t in tasks}
+        entries = [e for e in (result.body.get("tasks") or []) if isinstance(e, dict)]
+        for entry in entries:
+            tag = (entry.get("data") or {}).get("tag")
+            if tag not in known:
+                continue
+            if entry.get("status_code") == TASK_CREATED and entry.get("id"):
+                submitted.append(SubmittedTask(tag=tag, task_id=entry["id"]))
+            else:
+                submitted.append(
+                    SubmittedTask(
+                        tag=tag, error=f"{entry.get('status_code')}: {entry.get('status_message')}"
+                    )
+                )
+        answered = {s.tag for s in submitted}
+        submitted += [
+            SubmittedTask(tag=t.tag, error="no answer for this task")
+            for t in tasks
+            if t.tag not in answered
+        ]
+        # Cost over every entry, accepted or not, so anything charged is counted.
+        cost = result.cost_usd or sum((to_usd(e.get("cost") or 0) for e in entries), Decimal(0))
+        await self.meter.settle(
+            reservation,
+            cost,
+            {
+                "tasks": len(tasks),
+                "accepted": sum(1 for s in submitted if s.task_id),
+                "depth": depth,
+                "attempts": [a.as_dict() for a in result.attempts],
+            },
+        )
+        return SerpSubmitResult(tasks=submitted, cost_usd=cost)
+
+    async def serp_collect(self, task_id: str) -> SerpResult:
+        """Read one queued search. Free (it was paid at task_post), so not metered."""
+        try:
+            result = await self.client.get(SERP_TASK_GET_PATH + task_id)
+        except CallFailed as failed:
+            raise failed.error from failed
+        task = _first_task(result.body)
+        status = task.get("status_code")
+        if status in TASK_IN_PROGRESS:
+            return SerpResult(status="pending")
+        if _is_no_results(task):
+            return SerpResult(status="done")  # a valid empty results page
+        if status != OK:
+            return SerpResult(status="failed", message=f"{status}: {task.get('status_message')}")
+        result_block = (task.get("result") or [{}])[0] or {}
+        items = [_serp_item(i) for i in (result_block.get("items") or []) if isinstance(i, dict)]
+        return SerpResult(status="done", items=[i for i in items if i is not None])
+
     async def _metered_post(
         self,
         operation: str,
@@ -377,6 +495,38 @@ def _domain_keyword(item: dict[str, Any]) -> DomainKeyword | None:
         traffic=serp.get("etv"),
         cpc=info.get("cpc"),
         difficulty=props.get("keyword_difficulty"),
+    )
+
+
+def _host(url: str) -> str | None:
+    try:
+        host = urlsplit(url).hostname
+    except ValueError:
+        return None
+    return host.lower() if host else None
+
+
+def _serp_item(item: dict[str, Any]) -> SerpItem | None:
+    kind = item.get("type")
+    if not isinstance(kind, str):
+        return None
+    url = item.get("url")
+    domain = item.get("domain")
+    # Google wraps some results in a google.*/goto redirect, which DataForSEO reports
+    # with domain google.com. The real site is in the breadcrumb ("https://site.com › x").
+    if (
+        isinstance(url, str)
+        and urlsplit(url).path == "/goto"
+        and _GOOGLE_HOST.match(_host(url) or "")
+    ):
+        crumb = str(item.get("breadcrumb") or "").split("›")[0].strip()
+        domain = _host(crumb) if crumb.lower().startswith(("http://", "https://")) else None
+    return SerpItem(
+        type=kind,
+        rank_group=item.get("rank_group"),
+        rank_absolute=item.get("rank_absolute"),
+        domain=domain.lower() if isinstance(domain, str) else None,
+        url=url if isinstance(url, str) else None,
     )
 
 

@@ -59,14 +59,25 @@ def labs_usd(rows: int, clickstream: bool = False) -> Decimal:
     return cost * 2 if clickstream else cost
 
 
-def serp_task_usd(keyword: str, depth: int = 100, priority: str = "standard") -> Decimal:
-    """One Google organic SERP task. A partial page of 10 costs a full page."""
+def serp_task_usd(
+    keyword: str,
+    depth: int = 100,
+    priority: str = "standard",
+    resolve_poisoned: bool = False,
+) -> Decimal:
+    """One Google organic SERP task. A partial page of 10 costs a full page.
+
+    resolve_poisoned_results (rank checks use it) makes DataForSEO re-check the
+    page against Google's plain results; it costs one more first page per task.
+    """
     pages = max(1, math.ceil(depth / 10))
     if priority == "live":
         cost = SERP_LIVE_PAGE_USD * pages
     else:
         first = SERP_PRIORITY_PAGE_USD if priority == "high" else SERP_STANDARD_PAGE_USD
         cost = first + (pages - 1) * SERP_EXTRA_PAGE_USD
+        if resolve_poisoned:
+            cost += first
     multiplier = SERP_OPERATOR_MULTIPLIER if _SERP_OPERATOR.search(keyword) else 1
     return cost * multiplier
 
@@ -87,6 +98,7 @@ def estimate(
     depth: int = 100,
     priority: str = "standard",
     clickstream: bool = False,
+    resolve_poisoned: bool = False,
 ) -> Decimal:
     """Upper-bound cost of one provider operation, by the names used in SeoDataProvider."""
     if operation == "keyword_ideas":
@@ -103,7 +115,7 @@ def estimate(
         requests = max(1, math.ceil(len(keywords) / GOOGLE_ADS_MAX_KEYWORDS))
         return GOOGLE_ADS_LIVE_TASK_USD * requests
     if operation == "serp_submit":
-        return sum((serp_task_usd(k, depth, priority) for k in keywords), D("0"))
+        return sum((serp_task_usd(k, depth, priority, resolve_poisoned) for k in keywords), D("0"))
     if operation == "backlinks_summary":
         return backlinks_usd(1)
     if operation == "backlinks_list":
