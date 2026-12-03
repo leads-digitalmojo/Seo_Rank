@@ -1,0 +1,39 @@
+# Secrets
+.env
+.env.*
+!.env.example
+!*.env.example
+infra/.env
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Node
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# Local runtime
+.dev/
+*.log
+.DS_Store
+
+# Read-only reference (cloned separately, see reference/README.md)
+reference/open-seo/
+
+# Internal build kit (specs, prompts, infra templates): kept locally, never pushed.
+/CLAUDE.md
+/docs/
+/prompts/
+/reference/
+/infra/Caddyfile
+/infra/docker-compose.yml
+/infra/.env.example

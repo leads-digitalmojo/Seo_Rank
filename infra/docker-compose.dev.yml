@@ -1,0 +1,13 @@
+# Local development services. Start with `make dev` (or `docker compose -f infra/docker-compose.dev.yml up -d`).
+# Supabase is a cloud service, so only Redis runs locally.
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_dev_data:/data
+
+volumes:
+  redis_dev_data:

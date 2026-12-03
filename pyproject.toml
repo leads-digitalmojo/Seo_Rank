@@ -1,0 +1,54 @@
+[project]
+name = "dhrona-seo"
+version = "0.1.0"
+description = "Dhrona SEO Platform (workspace root)"
+requires-python = ">=3.12,<3.13"
+dependencies = ["dhrona-core", "dhrona-api", "dhrona-worker"]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["packages/core", "apps/api", "apps/worker"]
+
+[tool.uv.sources]
+dhrona-core = { workspace = true }
+dhrona-api = { workspace = true }
+dhrona-worker = { workspace = true }
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3",
+  "pytest-asyncio>=0.24",
+  "ruff>=0.8",
+  "mypy>=1.13",
+]
+
+[tool.pytest.ini_options]
+addopts = "--import-mode=importlib -q"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["packages/core/tests", "apps/api/tests", "apps/worker/tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["reference", "apps/web", "docs", "prompts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "ASYNC"]
+ignore = ["S101"]  # assert is fine in tests
+
+[tool.ruff.lint.isort]
+known-first-party = ["core", "app", "worker"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+exclude = ["reference/", "apps/web/", "alembic/"]
+explicit_package_bases = true
+mypy_path = "packages:apps/api:apps/worker"
