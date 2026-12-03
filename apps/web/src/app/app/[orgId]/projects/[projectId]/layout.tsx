@@ -9,10 +9,18 @@ const TABS = [
   { href: "keywords", label: "Keyword research" },
   { href: "domain", label: "Domain overview" },
   { href: "tracking", label: "Tracked keywords" },
+  { href: "audits", label: "Site audit" },
 ];
 
-export default function ProjectLayout({ children }: { children: React.ReactNode }) {
-  const { orgId, projectId } = useParams<{ orgId: string; projectId: string }>();
+export default function ProjectLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const { orgId, projectId } = useParams<{
+    orgId: string;
+    projectId: string;
+  }>();
   const pathname = usePathname();
   const { project } = useProjectContext(orgId, projectId);
   const base = `/app/${orgId}/projects/${projectId}`;
@@ -20,13 +28,19 @@ export default function ProjectLayout({ children }: { children: React.ReactNode 
   return (
     <>
       <div className="flex flex-col gap-1">
-        <Link href={`/app/${orgId}`} className="text-sm text-muted-foreground hover:text-foreground">
+        <Link
+          href={`/app/${orgId}`}
+          className="text-sm text-muted-foreground hover:text-foreground"
+        >
           ← Projects
         </Link>
-        <h1 className="text-2xl font-semibold tracking-tight">{project.data?.name ?? "Project"}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {project.data?.name ?? "Project"}
+        </h1>
         {project.data && (
           <p className="text-sm text-muted-foreground">
-            {project.data.domain} · {project.data.country_code} · {project.data.language_code}
+            {project.data.domain} · {project.data.country_code} ·{" "}
+            {project.data.language_code}
           </p>
         )}
         <FormError error={project.error} />

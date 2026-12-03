@@ -42,7 +42,8 @@ export type Invitation = {
   accept_url: string;
 };
 
-export type UsageStatus = "reserved" | "settled" | "failed" | "failed_billable" | "refunded";
+export type UsageStatus =
+  "reserved" | "settled" | "failed" | "failed_billable" | "refunded";
 export type UsageEvent = {
   id: string;
   created_at: string;
@@ -83,14 +84,19 @@ export function formatUsd(value: string | number | null | undefined): string {
   return "$" + n.toFixed(8).replace(/0+$/, "");
 }
 
-export const canManage = (role: Role | undefined) => role === "owner" || role === "admin";
+export const canManage = (role: Role | undefined) =>
+  role === "owner" || role === "admin";
 /** docs/09: viewers can read results but not run paid tools. */
 export const canRunPaid = (role: Role | undefined) =>
   role === "owner" || role === "admin" || role === "member";
 
 // ---------------------------------------------------------------- M3: research
 
-export type Location = { country_code: string; name: string; languages: string[] };
+export type Location = {
+  country_code: string;
+  name: string;
+  languages: string[];
+};
 
 /** Answer to ?dry_run=true. Money values are decimal strings. */
 export type PaidEstimate = {
@@ -101,7 +107,11 @@ export type PaidEstimate = {
   allowed: boolean;
 };
 
-export type MonthlyVolume = { year: number; month: number; search_volume: number | null };
+export type MonthlyVolume = {
+  year: number;
+  month: number;
+  search_volume: number | null;
+};
 
 export type ResearchResult = {
   keyword: string;
@@ -165,7 +175,10 @@ export type DomainOverviewSummary = {
   cost_usd: string;
   fetched_at: string;
 };
-export type DomainOverview = DomainOverviewSummary & { data: DomainOverviewData; cached: boolean };
+export type DomainOverview = DomainOverviewSummary & {
+  data: DomainOverviewData;
+  cached: boolean;
+};
 
 export type TrackedKeyword = {
   id: string;
@@ -185,7 +198,12 @@ export type TrackedKeywordRow = TrackedKeyword & {
   depth: number | null;
   pending: boolean;
 };
-export type RankHistoryPoint = { checked_at: string; position: number | null; url: string | null; depth: number };
+export type RankHistoryPoint = {
+  checked_at: string;
+  position: number | null;
+  url: string | null;
+  depth: number;
+};
 export type RankCheck = {
   id: string;
   project_id: string;
@@ -207,7 +225,115 @@ export type RankCheckEstimate = {
   running: boolean;
 };
 
-export type TrackKeywordsResult = { added: number; already_tracked: number; items: TrackedKeyword[] };
+export type TrackKeywordsResult = {
+  added: number;
+  already_tracked: number;
+  items: TrackedKeyword[];
+};
 
 export const formatNumber = (n: number | null | undefined) =>
   n == null ? "–" : Math.round(n).toLocaleString();
+
+// ---------- Site audit (M5) ----------
+
+export type AuditStatus =
+  "queued" | "running" | "done" | "failed" | "cancelled";
+export type Severity = "error" | "warning" | "notice";
+
+export type Audit = {
+  id: string;
+  project_id: string;
+  start_url: string;
+  max_pages: number;
+  lighthouse_pages: number;
+  status: AuditStatus;
+  progress: number;
+  pages_crawled: number;
+  hit_page_limit: boolean;
+  score: string | null;
+  errors: number;
+  warnings: number;
+  notices: number;
+  cost_usd: string;
+  error: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+};
+
+export type AuditEstimate = {
+  start_url: string;
+  max_pages: number;
+  lighthouse_pages: number;
+  estimate_usd: string;
+  remaining_usd: string;
+  allowed: boolean;
+  running: boolean;
+};
+
+export type AuditIssueSummary = {
+  code: string;
+  severity: Severity;
+  title: string;
+  fix: string;
+  count: number;
+};
+
+export type AuditIssue = {
+  id: string;
+  code: string;
+  severity: Severity;
+  title: string;
+  page_id: string | null;
+  page_url: string | null;
+  detail: Record<string, unknown>;
+};
+
+export type AuditPageRow = {
+  id: string;
+  url: string;
+  status_code: number | null;
+  title: string | null;
+  word_count: number;
+  response_ms: number;
+  depth: number;
+  is_html: boolean;
+  blocked_by_robots: boolean;
+  issue_count: number;
+};
+
+export type AuditLighthouse = {
+  page_id: string;
+  url: string;
+  performance: number | null;
+  seo: number | null;
+  accessibility: number | null;
+  best_practices: number | null;
+  cost_usd: string;
+  error: string | null;
+  has_report: boolean;
+};
+
+export type AuditPageDetail = AuditPageRow & {
+  final_url: string | null;
+  fetch_error: string | null;
+  redirects: string[];
+  content_type: string | null;
+  meta_description: string | null;
+  h1_count: number;
+  canonical: string | null;
+  noindex: boolean;
+  size_bytes: number;
+  images_missing_alt: number;
+  mixed_content: number;
+  javascript_shell: boolean;
+  in_sitemap: boolean;
+  links_out: number;
+  inbound_links: number;
+  has_html: boolean;
+  issues: AuditIssue[];
+  lighthouse: AuditLighthouse | null;
+};
+
+export const isActiveAudit = (status: AuditStatus | undefined) =>
+  status === "queued" || status === "running";
