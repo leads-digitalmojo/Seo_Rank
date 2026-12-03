@@ -79,6 +79,11 @@ RESEARCH_TABLES = (
     "rank_check_batches",
     "rank_check_tasks",
     "rank_results",
+    "audits",
+    "audit_pages",
+    "audit_links",
+    "audit_issues",
+    "audit_lighthouse",
 )
 
 
@@ -124,6 +129,11 @@ def test_anon_has_no_access(db, table) -> None:
         "UPDATE public.domain_overviews SET data = '{}'",
         "UPDATE public.rank_results SET position = 1",
         "DELETE FROM public.rank_check_batches",
+        "UPDATE public.audits SET status = 'cancelled'",
+        "DELETE FROM public.audit_pages",
+        "UPDATE public.audit_issues SET severity = 'notice'",
+        "DELETE FROM public.audit_links",
+        "UPDATE public.audit_lighthouse SET performance = 100",
         "INSERT INTO public.tracked_keywords (id, org_id, project_id, keyword, country_code, "
         "language_code) VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), "
         "'x', 'IN', 'en')",

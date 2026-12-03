@@ -52,6 +52,32 @@ def add_research_rows(db: str, org_id: str, project_id: str) -> dict[str, str]:
             "VALUES (%s, %s, %s, %s, 4, 30)",
             (str(uuid.uuid4()), org_id, ids["tracked"], batch),
         )
+        ids["audit"], ids["page"] = str(uuid.uuid4()), str(uuid.uuid4())
+        conn.execute(
+            "INSERT INTO audits (id, org_id, project_id, start_url, max_pages, status) "
+            "VALUES (%s, %s, %s, 'https://www.example.com/', 10, 'done')",
+            (ids["audit"], org_id, project_id),
+        )
+        conn.execute(
+            "INSERT INTO audit_pages (id, org_id, audit_id, url, status_code, html_s3_key) "
+            "VALUES (%s, %s, %s, 'https://www.example.com/secret', 200, 'org/x/page.html.gz')",
+            (ids["page"], org_id, ids["audit"]),
+        )
+        conn.execute(
+            "INSERT INTO audit_links (id, org_id, audit_id, from_page_id, to_url, is_internal) "
+            "VALUES (%s, %s, %s, %s, 'https://www.example.com/x', true)",
+            (str(uuid.uuid4()), org_id, ids["audit"], ids["page"]),
+        )
+        conn.execute(
+            "INSERT INTO audit_issues (id, org_id, audit_id, page_id, code, severity) "
+            "VALUES (%s, %s, %s, %s, 'missing_h1', 'warning')",
+            (str(uuid.uuid4()), org_id, ids["audit"], ids["page"]),
+        )
+        conn.execute(
+            "INSERT INTO audit_lighthouse (id, org_id, audit_id, page_id, url, performance) "
+            "VALUES (%s, %s, %s, %s, 'https://www.example.com/secret', 90)",
+            (str(uuid.uuid4()), org_id, ids["audit"], ids["page"]),
+        )
     return ids
 
 
@@ -102,6 +128,18 @@ ENDPOINTS = [
     ("GET", "/api/projects/{project}/rank-checks", None),
     ("PATCH", "/api/projects/{project}", {"rank_depth": 100}),
     ("DELETE", "/api/tracked-keywords/{tracked}", None),
+    ("POST", "/api/projects/{project}/audits", {}),
+    ("POST", "/api/projects/{project}/audits?dry_run=true", {}),
+    ("GET", "/api/projects/{project}/audits", None),
+    ("GET", "/api/audits/{audit}", None),
+    ("POST", "/api/audits/{audit}/cancel", None),
+    ("GET", "/api/audits/{audit}/issue-summary", None),
+    ("GET", "/api/audits/{audit}/issues", None),
+    ("GET", "/api/audits/{audit}/pages", None),
+    ("GET", "/api/audits/{audit}/pages/{page}", None),
+    ("GET", "/api/audits/{audit}/pages/{page}/files/html", None),
+    ("GET", "/api/audits/{audit}/pages/{page}/files/lighthouse", None),
+    ("GET", "/api/audits/{audit}/lighthouse", None),
 ]
 
 
@@ -114,6 +152,8 @@ async def test_other_org_gets_404(api, two_orgs, method, path, body) -> None:
         run=two_orgs["run"],
         overview=two_orgs["overview"],
         tracked=two_orgs["tracked"],
+        audit=two_orgs["audit"],
+        page=two_orgs["page"],
     )
     res = await api.request(method, url, json=body, headers=two_orgs["bob"].headers)
     assert res.status_code == 404, (method, url, res.text)
@@ -129,6 +169,8 @@ async def test_unknown_ids_get_404(api, two_orgs, method, path, body) -> None:
         run=uuid.uuid4(),
         overview=uuid.uuid4(),
         tracked=uuid.uuid4(),
+        audit=uuid.uuid4(),
+        page=uuid.uuid4(),
     )
     res = await api.request(method, url, json=body, headers=two_orgs["alice"].headers)
     assert res.status_code == 404

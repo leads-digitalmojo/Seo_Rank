@@ -319,3 +319,120 @@ class TrackKeywordsResult(BaseModel):
     added: int  # newly tracked (or re-activated)
     already_tracked: int
     items: list[TrackedKeywordOut]
+
+
+# ---------- Site audit (M5) ----------
+
+
+class AuditCreate(BaseModel):
+    """Start URL defaults to https://<project domain>/; it must be on the project's site."""
+
+    start_url: str | None = Field(default=None, max_length=2000)
+    max_pages: int | None = Field(default=None, ge=1, le=5000)
+    lighthouse_pages: int = Field(default=0, ge=0, le=10)
+
+
+class AuditEstimate(BaseModel):
+    start_url: str
+    max_pages: int
+    lighthouse_pages: int
+    estimate_usd: Decimal  # Lighthouse only; crawling itself costs nothing per call
+    remaining_usd: Decimal
+    allowed: bool
+    running: bool  # another audit of this project is queued or running
+
+
+class AuditOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    project_id: uuid.UUID
+    start_url: str
+    max_pages: int
+    lighthouse_pages: int
+    status: str
+    progress: int
+    pages_crawled: int
+    hit_page_limit: bool
+    score: Decimal | None
+    errors: int
+    warnings: int
+    notices: int
+    cost_usd: Decimal
+    error: str | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+
+
+class AuditIssueSummary(BaseModel):
+    code: str
+    severity: str
+    title: str
+    fix: str
+    count: int
+
+
+class AuditIssueOut(BaseModel):
+    id: uuid.UUID
+    code: str
+    severity: str
+    title: str
+    page_id: uuid.UUID | None
+    page_url: str | None
+    detail: dict[str, object]
+
+
+class AuditPageRow(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    url: str
+    status_code: int | None
+    title: str | None
+    word_count: int
+    response_ms: int
+    depth: int
+    is_html: bool
+    blocked_by_robots: bool
+    issue_count: int = 0
+
+
+class AuditLighthouseOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    page_id: uuid.UUID
+    url: str
+    performance: int | None
+    seo: int | None
+    accessibility: int | None
+    best_practices: int | None
+    cost_usd: Decimal
+    error: str | None
+    has_report: bool = False
+
+
+class AuditPageDetail(AuditPageRow):
+    final_url: str | None
+    fetch_error: str | None
+    redirects: list[str]
+    content_type: str | None
+    meta_description: str | None
+    h1_count: int
+    canonical: str | None
+    noindex: bool
+    size_bytes: int
+    images_missing_alt: int
+    mixed_content: int
+    javascript_shell: bool
+    in_sitemap: bool
+    links_out: int
+    inbound_links: int
+    has_html: bool = False
+    issues: list[AuditIssueOut] = []
+    lighthouse: AuditLighthouseOut | None = None
+
+
+class SignedFileUrl(BaseModel):
+    url: str
+    expires_in: int
