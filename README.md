@@ -23,6 +23,11 @@ make test && make lint
 ```
 API docs: http://localhost:8000/api/docs. Health: http://localhost:8000/health.
 
+## Production
+[DEPLOY.md](DEPLOY.md) covers the server, settings, `make deploy`, backups to Google Drive
+and the restore drill. [TEAM-GUIDE.md](TEAM-GUIDE.md) is for people using the platform.
+CI builds and starts the production images on every push.
+
 ## Paid providers and cost control
 Every DataForSEO and Anthropic call goes through `packages/core/providers/` and is metered:
 estimate, reserve against the org's monthly budget, call, then settle on the real cost in
