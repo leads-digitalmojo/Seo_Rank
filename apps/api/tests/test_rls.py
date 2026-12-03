@@ -45,9 +45,37 @@ async def test_rls_limits_rows_to_members(api, db, two_orgs) -> None:  # noqa: F
     assert count(db, "authenticated", bob, "profiles") == 1  # only self
 
 
+async def test_rls_limits_usage_rows_to_members(api, db, two_orgs) -> None:  # noqa: F811
+    with psycopg.connect(db, autocommit=True) as conn:
+        conn.execute(
+            "INSERT INTO usage_events (id, org_id, provider, endpoint, feature, estimated_usd, "
+            "status) VALUES (gen_random_uuid(), %s, 'dataforseo', 'x', 'x', 0.01, 'settled')",
+            (two_orgs["org_a"],),
+        )
+        conn.execute(
+            "INSERT INTO org_budget_months (org_id, month, budget_usd) "
+            "VALUES (%s, date_trunc('month', now())::date, 100)",
+            (two_orgs["org_a"],),
+        )
+    alice, bob = str(two_orgs["alice"].id), str(two_orgs["bob"].id)
+    for table in ("usage_events", "org_budget_months"):
+        assert count(db, "authenticated", alice, table) == 1
+        assert count(db, "authenticated", bob, table) == 0
+
+
 @pytest.mark.parametrize(
     "table",
-    ["projects", "organizations", "org_members", "profiles", "org_invitations", "alembic_version"],
+    [
+        "projects",
+        "organizations",
+        "org_members",
+        "profiles",
+        "org_invitations",
+        "alembic_version",
+        "usage_events",
+        "org_budget_months",
+        "provider_balance_snapshots",
+    ],
 )
 def test_anon_has_no_access(db, table) -> None:
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
@@ -65,6 +93,12 @@ def test_anon_has_no_access(db, table) -> None:
         "SELECT * FROM public.org_invitations",
         "SELECT * FROM public.alembic_version",
         "UPDATE public.alembic_version SET version_num = 'x'",
+        "SELECT * FROM public.provider_balance_snapshots",
+        "UPDATE public.org_budget_months SET spent_usd = 0",
+        "INSERT INTO public.usage_events (id, org_id, provider, endpoint, feature, "
+        "estimated_usd, status) VALUES (gen_random_uuid(), gen_random_uuid(), 'dataforseo', "
+        "'x', 'x', 0, 'settled')",
+        "DELETE FROM public.usage_events",
     ],
 )
 def test_authenticated_cannot_write_or_read_internal_tables(db, sql) -> None:

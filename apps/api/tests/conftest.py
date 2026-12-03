@@ -37,7 +37,16 @@ API_DIR = Path(__file__).resolve().parents[1]
 SUPABASE_URL = "https://test-project.supabase.co"
 ISSUER = f"{SUPABASE_URL}/auth/v1"
 KID = "test-key-1"
-TABLES = ["org_invitations", "projects", "org_members", "organizations", "profiles"]
+TABLES = [
+    "usage_events",
+    "org_budget_months",
+    "provider_balance_snapshots",
+    "org_invitations",
+    "projects",
+    "org_members",
+    "organizations",
+    "profiles",
+]
 
 
 # ---------------------------------------------------------------- plain app (no DB)
@@ -169,3 +178,81 @@ async def api(db: str, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[httpx.A
         await engine.dispose()
     for fn in (get_settings, get_engine, get_sessionmaker):
         fn.cache_clear()
+
+
+# ---------------------------------------------------------------- metering
+
+
+@dataclass
+class UsageEnv:
+    """A test org (with an owner) and a Meter wired to the test database."""
+
+    db: str
+    org_id: uuid.UUID
+    owner_id: uuid.UUID
+    settings: Any
+    sessionmaker: Any
+    alerts: list[Any]
+
+    def meter(self) -> Any:
+        from core.usage.metering import Meter
+
+        async def record(alert: Any) -> None:
+            self.alerts.append(alert)
+
+        return Meter(self.sessionmaker, self.settings, on_alert=record)
+
+    def ctx(self, feature: str = "test") -> Any:
+        from core.usage.metering import UsageContext
+
+        return UsageContext(org_id=self.org_id, feature=feature, user_id=self.owner_id)
+
+    def set_budget(self, usd: str) -> None:
+        with psycopg.connect(self.db, autocommit=True) as conn:
+            conn.execute(
+                "UPDATE organizations SET monthly_budget_usd = %s WHERE id = %s",
+                (usd, self.org_id),
+            )
+
+    def query(self, sql: str, *params: Any) -> list[tuple[Any, ...]]:
+        with psycopg.connect(self.db, autocommit=True) as conn:
+            return conn.execute(sql, params).fetchall()
+
+
+def make_test_settings(db: str, **overrides: Any) -> Any:
+    from core.settings import Settings
+
+    values: dict[str, Any] = {
+        "app_env": "test",
+        "database_url": db,
+        "dataforseo_login": "test-login",
+        "dataforseo_password": "test-password",
+        "anthropic_api_key": "test-key",
+        "global_monthly_cap_usd": 300,
+    }
+    values.update(overrides)
+    return Settings(**values)
+
+
+@pytest.fixture
+async def usage_env(db: str, make_user: Any) -> AsyncIterator[UsageEnv]:
+    from core.db.session import create_engine, make_sessionmaker
+
+    owner = make_user()
+    org_id = uuid.uuid4()
+    with psycopg.connect(db, autocommit=True) as conn:
+        conn.execute("INSERT INTO profiles (id, email) VALUES (%s, %s)", (owner.id, owner.email))
+        conn.execute(
+            "INSERT INTO organizations (id, name, slug, monthly_budget_usd) "
+            "VALUES (%s, 'Metered org', %s, 100)",
+            (org_id, f"metered-{org_id.hex[:8]}"),
+        )
+        conn.execute(
+            "INSERT INTO org_members (id, org_id, user_id, role) VALUES (%s, %s, %s, 'owner')",
+            (uuid.uuid4(), org_id, owner.id),
+        )
+    settings = make_test_settings(db)
+    engine = create_engine(settings)
+    assert engine is not None
+    yield UsageEnv(db, org_id, owner.id, settings, make_sessionmaker(engine), [])
+    await engine.dispose()

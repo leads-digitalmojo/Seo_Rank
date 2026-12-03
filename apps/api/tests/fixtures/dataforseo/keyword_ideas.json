@@ -1,0 +1,63 @@
+{
+  "version": "0.1.20261201",
+  "status_code": 20000,
+  "status_message": "Ok.",
+  "time": "1.2 sec.",
+  "cost": 0.01224,
+  "tasks_count": 1,
+  "tasks_error": 0,
+  "tasks": [
+    {
+      "id": "12031200-1535-0387-0000-6b3a4e1f2c01",
+      "status_code": 20000,
+      "status_message": "Ok.",
+      "time": "1.1 sec.",
+      "cost": 0.01224,
+      "result_count": 1,
+      "path": ["v3", "dataforseo_labs", "google", "keyword_ideas", "live"],
+      "data": {"api": "dataforseo_labs", "function": "keyword_ideas", "se_type": "google", "keywords": ["seo tools"], "location_code": 2356, "language_code": "en", "limit": 2},
+      "result": [
+        {
+          "se_type": "google",
+          "seed_keywords": ["seo tools"],
+          "location_code": 2356,
+          "language_code": "en",
+          "total_count": 51234,
+          "items_count": 2,
+          "offset": 0,
+          "items": [
+            {
+              "se_type": "google",
+              "keyword": "free seo tools",
+              "location_code": 2356,
+              "language_code": "en",
+              "keyword_info": {
+                "se_type": "google",
+                "last_updated_time": "2026-11-20 08:12:44 +00:00",
+                "competition": 0.12,
+                "competition_level": "LOW",
+                "cpc": 0.85,
+                "search_volume": 6600,
+                "monthly_searches": [
+                  {"year": 2026, "month": 10, "search_volume": 6600},
+                  {"year": 2026, "month": 9, "search_volume": 5400}
+                ]
+              },
+              "keyword_properties": {"se_type": "google", "core_keyword": null, "keyword_difficulty": 41, "detected_language": "en"},
+              "search_intent_info": {"se_type": "google", "main_intent": "commercial", "foreign_intent": ["informational"]}
+            },
+            {
+              "se_type": "google",
+              "keyword": "seo audit tool",
+              "location_code": 2356,
+              "language_code": "en",
+              "keyword_info": {"competition": null, "competition_level": null, "cpc": null, "search_volume": null, "monthly_searches": null},
+              "keyword_properties": {"keyword_difficulty": null},
+              "search_intent_info": null
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,407 @@
+{
+  "version": "0.1.20261117",
+  "status_code": 20000,
+  "status_message": "Ok.",
+  "time": "0.6176 sec.",
+  "cost": 0.01236,
+  "tasks_count": 1,
+  "tasks_error": 0,
+  "tasks": [
+    {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "status_code": 20000,
+      "status_message": "Ok.",
+      "time": "0.5826 sec.",
+      "cost": 0.01236,
+      "result_count": 1,
+      "path": [
+        "v3",
+        "dataforseo_labs",
+        "google",
+        "keyword_ideas",
+        "live"
+      ],
+      "data": {
+        "api": "dataforseo_labs",
+        "function": "keyword_ideas",
+        "se_type": "google",
+        "keywords": [
+          "example seed"
+        ],
+        "location_code": 2356,
+        "language_code": "en",
+        "limit": 3,
+        "include_clickstream_data": false,
+        "include_serp_info": false,
+        "ignore_synonyms": false,
+        "closely_variants": false
+      },
+      "result": [
+        {
+          "se_type": "google",
+          "seed_keywords": [
+            "example seed"
+          ],
+          "location_code": 2356,
+          "language_code": "en",
+          "total_count": 1234,
+          "items_count": 3,
+          "offset": 0,
+          "offset_token": "eyJDdXJyZW50T2Zmc2V0IjozLCJSZXF1ZXN0RGF0YSI6eyJrZXl3b3JkcyI6WyJzZW8gdG9vbHMiXSwibG9jYXRpb24iOjIzNTYsImxhbmd1YWdlIjoiZW4iLCJjbG9zZWx5X3ZhcmlhbnRzIjpmYWxzZSwibmV3ZXN0IjpmYWxzZSwiZXh0ZW5kZWQiOmZhbHNlLCJsb2FkX3NlcnBfaW5mbyI6ZmFsc2UsImF1dG9jb3JyZWN0Ijp0cnVlLCJzZXR0aW5ncyI6eyJ1c2VfY2F0ZWdvcmllcyI6dHJ1ZSwiaW50ZXJzZWN0X3dpdGhfY2F0ZWdvcmllcyI6ZmFsc2UsInVzZV9jbHVzdGVycyI6dHJ1ZSwiY2x1c3Rlcl9zaW1wbGlmaWVkX21hdGNoIjpmYWxzZSwiY2x1c3RlcnNfY291bnQiOjMsInNraXBfbmVhcmVzdF9jbHVzdGVyc19jb3VudCI6MCwidXNlX2Rpc3RhbmNlX3Njb3JlIjpmYWxzZSwidXNlX3N2X3Njb3JlIjp0cnVlfSwiSXNPbGQiOmZhbHNlLCJzZWFyY2hfYWZ0ZXJfdG9rZW4iOm51bGwsImlnbm9yZV9zeW5vbnltcyI6ZmFsc2UsInNlYXJjaF9lbmdpbmUiOiJnb29nbGUiLCJ1c2VfbmV3X2NhdGVnb3JpZXMiOnRydWUsIm9yZGVyX2J5Ijp7Im9yZGVyX2ZpZWxkIjoiX3Njb3JlIiwib3JkZXJfdHlwZSI6IkRlc2MiLCJuZXh0IjpudWxsfSwibGltaXQiOjMsIm9mZnNldCI6MCwiYWlkIjoxNTQ1ODEsInVzZV9jYWNoZSI6dHJ1ZSwidGFza19pZCI6IjEyMDMwOTM5LTE1NDUtMDQwMC0wMDAwLWZmNDdmMzliYjUzMSIsImZsYWdzIjpudWxsfSwiUmF3UXVlcnkiOm51bGwsIklkIjoiZmY4NDUxODQtOTE4NS00YjRkLWIzMmEtYjNmM2RlMzQwMzk2IiwiU2VhcmNoQWZ0ZXJEYXRhIjpbNDguNDY1NDYsImI1NWFlZTU2LTlkZjMtMzEzYy1mZjU0LWUyZTIzZjkxMjlkNyJdLCJFeGVjdXRvciI6LTY2NTkxMDQ5ODI4MjU2ODAzOTd9",
+          "items": [
+            {
+              "se_type": "google",
+              "keyword": "example keyword alpha",
+              "location_code": 2356,
+              "language_code": "en",
+              "keyword_info": {
+                "se_type": "google",
+                "last_updated_time": "2026-11-16 18:48:58 +00:00",
+                "competition": 0.1,
+                "competition_level": "LOW",
+                "cpc": 1.0,
+                "search_volume": 1000,
+                "low_top_of_page_bid": 0.5,
+                "high_top_of_page_bid": 2.0,
+                "categories": [
+                  10000
+                ],
+                "monthly_searches": [
+                  {
+                    "year": 2026,
+                    "month": 10,
+                    "search_volume": 1000
+                  },
+                  {
+                    "year": 2026,
+                    "month": 9,
+                    "search_volume": 1000
+                  },
+                  {
+                    "year": 2026,
+                    "month": 8,
+                    "search_volume": 1000
+                  },
+                  {
+                    "year": 2026,
+                    "month": 7,
+                    "search_volume": 1000
+                  },
+                  {
+                    "year": 2026,
+                    "month": 6,
+                    "search_volume": 1000
+                  },
+                  {
+                    "year": 2026,
+                    "month": 5,
+                    "search_volume": 1000
+                  },
+                  {
+                    "year": 2026,
+                    "month": 4,
+                    "search_volume": 1000
+                  },
+                  {
+                    "year": 2026,
+                    "month": 3,
+                    "search_volume": 1000
+                  },
+                  {
+                    "year": 2026,
+                    "month": 2,
+                    "search_volume": 1000
+                  },
+                  {
+                    "year": 2026,
+                    "month": 1,
+                    "search_volume": 1000
+                  },
+                  {
+                    "year": 2025,
+                    "month": 12,
+                    "search_volume": 1000
+                  },
+                  {
+                    "year": 2025,
+                    "month": 11,
+                    "search_volume": 1000
+                  }
+                ],
+                "search_volume_trend": {
+                  "monthly": 0,
+                  "quarterly": 0,
+                  "yearly": 0
+                }
+              },
+              "keyword_info_normalized_with_bing": null,
+              "keyword_info_normalized_with_clickstream": null,
+              "clickstream_keyword_info": null,
+              "keyword_properties": {
+                "se_type": "google",
+                "core_keyword": null,
+                "synonym_clustering_algorithm": null,
+                "keyword_difficulty": 20,
+                "detected_language": "en",
+                "is_another_language": false,
+                "words_count": 3
+              },
+              "serp_info": null,
+              "avg_backlinks_info": {
+                "se_type": "google",
+                "backlinks": 100,
+                "dofollow": 100,
+                "referring_pages": 100,
+                "referring_domains": 100,
+                "referring_main_domains": 100,
+                "rank": 100,
+                "main_domain_rank": 100,
+                "last_updated_time": "2026-11-21 20:24:25 +00:00"
+              },
+              "search_intent_info": {
+                "se_type": "google",
+                "main_intent": "commercial",
+                "foreign_intent": null,
+                "last_updated_time": "2026-04-27 20:09:13 +00:00"
+              }
+            },
+            {
+              "se_type": "google",
+              "keyword": "example keyword beta",
+              "location_code": 2356,
+              "language_code": "en",
+              "keyword_info": {
+                "se_type": "google",
+                "last_updated_time": "2026-11-16 00:05:10 +00:00",
+                "competition": 0.2,
+                "competition_level": "LOW",
+                "cpc": 2.0,
+                "search_volume": 700,
+                "low_top_of_page_bid": 0.5,
+                "high_top_of_page_bid": 2.0,
+                "categories": [
+                  10000
+                ],
+                "monthly_searches": [
+                  {
+                    "year": 2026,
+                    "month": 10,
+                    "search_volume": 700
+                  },
+                  {
+                    "year": 2026,
+                    "month": 9,
+                    "search_volume": 700
+                  },
+                  {
+                    "year": 2026,
+                    "month": 8,
+                    "search_volume": 700
+                  },
+                  {
+                    "year": 2026,
+                    "month": 7,
+                    "search_volume": 700
+                  },
+                  {
+                    "year": 2026,
+                    "month": 6,
+                    "search_volume": 700
+                  },
+                  {
+                    "year": 2026,
+                    "month": 5,
+                    "search_volume": 700
+                  },
+                  {
+                    "year": 2026,
+                    "month": 4,
+                    "search_volume": 700
+                  },
+                  {
+                    "year": 2026,
+                    "month": 3,
+                    "search_volume": 700
+                  },
+                  {
+                    "year": 2026,
+                    "month": 2,
+                    "search_volume": 700
+                  },
+                  {
+                    "year": 2026,
+                    "month": 1,
+                    "search_volume": 700
+                  },
+                  {
+                    "year": 2025,
+                    "month": 12,
+                    "search_volume": 700
+                  },
+                  {
+                    "year": 2025,
+                    "month": 11,
+                    "search_volume": 700
+                  }
+                ],
+                "search_volume_trend": {
+                  "monthly": 0,
+                  "quarterly": 0,
+                  "yearly": 0
+                }
+              },
+              "keyword_info_normalized_with_bing": null,
+              "keyword_info_normalized_with_clickstream": null,
+              "clickstream_keyword_info": null,
+              "keyword_properties": {
+                "se_type": "google",
+                "core_keyword": null,
+                "synonym_clustering_algorithm": null,
+                "keyword_difficulty": 30,
+                "detected_language": "en",
+                "is_another_language": false,
+                "words_count": 3
+              },
+              "serp_info": null,
+              "avg_backlinks_info": {
+                "se_type": "google",
+                "backlinks": 100,
+                "dofollow": 100,
+                "referring_pages": 100,
+                "referring_domains": 100,
+                "referring_main_domains": 100,
+                "rank": 100,
+                "main_domain_rank": 100,
+                "last_updated_time": "2026-11-22 08:07:39 +00:00"
+              },
+              "search_intent_info": {
+                "se_type": "google",
+                "main_intent": "informational",
+                "foreign_intent": [
+                  "commercial"
+                ],
+                "last_updated_time": "2026-04-29 03:03:55 +00:00"
+              }
+            },
+            {
+              "se_type": "google",
+              "keyword": "example keyword gamma",
+              "location_code": 2356,
+              "language_code": "en",
+              "keyword_info": {
+                "se_type": "google",
+                "last_updated_time": "2026-11-16 00:43:26 +00:00",
+                "competition": 0.30000000000000004,
+                "competition_level": "LOW",
+                "cpc": 3.0,
+                "search_volume": 400,
+                "low_top_of_page_bid": 0.5,
+                "high_top_of_page_bid": 2.0,
+                "categories": [
+                  10000
+                ],
+                "monthly_searches": [
+                  {
+                    "year": 2026,
+                    "month": 10,
+                    "search_volume": 400
+                  },
+                  {
+                    "year": 2026,
+                    "month": 9,
+                    "search_volume": 400
+                  },
+                  {
+                    "year": 2026,
+                    "month": 8,
+                    "search_volume": 400
+                  },
+                  {
+                    "year": 2026,
+                    "month": 7,
+                    "search_volume": 400
+                  },
+                  {
+                    "year": 2026,
+                    "month": 6,
+                    "search_volume": 400
+                  },
+                  {
+                    "year": 2026,
+                    "month": 5,
+                    "search_volume": 400
+                  },
+                  {
+                    "year": 2026,
+                    "month": 4,
+                    "search_volume": 400
+                  },
+                  {
+                    "year": 2026,
+                    "month": 3,
+                    "search_volume": 400
+                  },
+                  {
+                    "year": 2026,
+                    "month": 2,
+                    "search_volume": 400
+                  },
+                  {
+                    "year": 2026,
+                    "month": 1,
+                    "search_volume": 400
+                  },
+                  {
+                    "year": 2025,
+                    "month": 12,
+                    "search_volume": 400
+                  },
+                  {
+                    "year": 2025,
+                    "month": 11,
+                    "search_volume": 400
+                  }
+                ],
+                "search_volume_trend": {
+                  "monthly": 0,
+                  "quarterly": 0,
+                  "yearly": 0
+                }
+              },
+              "keyword_info_normalized_with_bing": null,
+              "keyword_info_normalized_with_clickstream": null,
+              "clickstream_keyword_info": null,
+              "keyword_properties": {
+                "se_type": "google",
+                "core_keyword": null,
+                "synonym_clustering_algorithm": null,
+                "keyword_difficulty": 40,
+                "detected_language": "en",
+                "is_another_language": false,
+                "words_count": 3
+              },
+              "serp_info": null,
+              "avg_backlinks_info": {
+                "se_type": "google",
+                "backlinks": 100,
+                "dofollow": 100,
+                "referring_pages": 100,
+                "referring_domains": 100,
+                "referring_main_domains": 100,
+                "rank": 100,
+                "main_domain_rank": 100,
+                "last_updated_time": "2026-11-22 18:24:55 +00:00"
+              },
+              "search_intent_info": {
+                "se_type": "google",
+                "main_intent": "commercial",
+                "foreign_intent": null,
+                "last_updated_time": "2026-04-28 22:45:18 +00:00"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

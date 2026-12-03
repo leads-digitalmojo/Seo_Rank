@@ -1,42 +1,21 @@
-"""Database engine and sessions (SQLAlchemy 2, async, asyncpg)."""
+"""Database engine and sessions for the API (engine factory lives in core.db.session)."""
 
 from collections.abc import AsyncIterator
 from functools import lru_cache
 
-from sqlalchemy.ext.asyncio import (
-    AsyncEngine,
-    AsyncSession,
-    async_sessionmaker,
-    create_async_engine,
-)
-from sqlalchemy.pool import NullPool
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.errors import ApiError
+from core.db.session import create_engine, make_sessionmaker, to_asyncpg_url
 from core.settings import get_settings
 
-
-def to_asyncpg_url(url: str) -> str:
-    for prefix in ("postgresql+psycopg://", "postgres://", "postgresql://"):
-        if url.startswith(prefix):
-            return "postgresql+asyncpg://" + url[len(prefix) :]
-    return url
+__all__ = ["get_engine", "get_session", "get_sessionmaker", "to_asyncpg_url"]
 
 
 @lru_cache
 def get_engine() -> AsyncEngine | None:
     """Return the shared engine, or None when DATABASE_URL is not configured yet."""
-    settings = get_settings()
-    if settings.database_url is None:
-        return None
-    return create_async_engine(
-        to_asyncpg_url(settings.database_url.get_secret_value()),
-        pool_pre_ping=True,
-        # Tests open a new event loop per test, so they must not share pooled connections.
-        poolclass=NullPool if settings.app_env == "test" else None,
-        # Supabase's pooler (port 6543) runs in transaction mode, which does not
-        # support prepared statements. Disable asyncpg's statement cache.
-        connect_args={"statement_cache_size": 0},
-    )
+    return create_engine(get_settings())
 
 
 @lru_cache
@@ -44,7 +23,7 @@ def get_sessionmaker() -> async_sessionmaker[AsyncSession] | None:
     engine = get_engine()
     if engine is None:
         return None
-    return async_sessionmaker(engine, expire_on_commit=False)
+    return make_sessionmaker(engine)
 
 
 async def get_session() -> AsyncIterator[AsyncSession]:
