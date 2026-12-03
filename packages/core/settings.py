@@ -73,6 +73,8 @@ class Settings(BaseSettings):
     zeptomail_token: SecretStr | None = None
     email_from_address: str = "noreply@example.com"
     email_from_name: str = "Dhrona SEO"
+    # Who hears about failed jobs and backups (comma-separated). Unset: logged only.
+    ops_alert_email: str = ""
 
     # Crawler
     crawler_user_agent: str = "DhronaSEOBot/1.0 (+https://seo.example.com/bot)"

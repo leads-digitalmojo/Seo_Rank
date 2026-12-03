@@ -8,17 +8,23 @@ submit_rank_checks, collect_rank_results, sweep_stale_jobs, daily_rank_schedule.
 M2: sweep_usage_reservations runs every 10 minutes (docs/08 stale reservations).
 M4: collect_rank_results every 10 minutes, daily_rank_schedule at 02:00 UTC (docs/07).
 M5: run_site_audit (enqueued by the API), sweep_stale_audits every 5 minutes.
+M6: a job that fails on its last try emails the team (OPS_ALERT_EMAIL), at most once
+an hour per job, and so does the sweeper when it finds audits whose worker died.
 """
 
+import functools
 import logging
 import uuid
+from collections.abc import Awaitable, Callable
 from typing import Any, ClassVar
 
 from arq import cron, func
 from arq.connections import RedisSettings
+from arq.typing import WorkerCoroutine
 
 from core.audit import job as audit_job
 from core.db.session import create_engine, make_sessionmaker
+from core.ops_alerts import send_ops_alert
 from core.providers.dataforseo.client import DataForSeoClient
 from core.providers.dataforseo.provider import DataForSeoProvider
 from core.rank import checks
@@ -28,6 +34,43 @@ from core.usage.alerts import owner_email_alerts
 from core.usage.metering import Meter, UsageContext, sweep_stale_reservations
 
 logger = logging.getLogger(__name__)
+
+JobFunc = Callable[..., Awaitable[Any]]
+ALERT_EVERY_SECONDS = 60 * 60  # one email per job name per hour, however often it fails
+AUDIT_TRIES = 3
+
+
+def alert_on_failure(job: JobFunc, max_tries: int = 1) -> WorkerCoroutine:
+    """Email the team when `job` fails on its last try (docs/10: "a job fails three
+    times"). The error is raised again, so Arq records the failure as usual."""
+
+    @functools.wraps(job)
+    async def run(ctx: dict[Any, Any], *args: Any, **kwargs: Any) -> Any:
+        try:
+            return await job(ctx, *args, **kwargs)
+        except Exception as exc:
+            if ctx.get("job_try", 1) >= max_tries:
+                await report_job_failure(ctx, job.__name__, exc)
+            raise
+
+    return run
+
+
+async def report_job_failure(ctx: dict[str, Any], name: str, exc: Exception) -> None:
+    try:
+        redis = ctx.get("redis")
+        key = f"ops-alert:{name}"
+        if redis is not None and not await redis.set(key, "1", nx=True, ex=ALERT_EVERY_SECONDS):
+            return  # the team already heard about this job in the last hour
+        tries = ctx.get("job_try", 1)
+        text = (
+            f"The background job {name} failed on try {tries}, its last.\n\n"
+            f"Error: {type(exc).__name__}: {str(exc)[:300]}\n\n"
+            f"Job id: {ctx.get('job_id')}. Worker logs: docker compose logs worker"
+        )
+        await send_ops_alert(get_settings(), f"Job {name} failed", text)
+    except Exception:
+        logger.warning("could not send the job failure alert for %s", name, exc_info=True)
 
 
 async def ping(ctx: dict[str, Any]) -> str:
@@ -79,7 +122,15 @@ async def sweep_stale_audits(ctx: dict[str, Any]) -> int:
     """Fail audits with no progress for 30 minutes (the worker died) or never started."""
     if ctx.get("sessionmaker") is None:
         return 0
-    return await audit_job.sweep_stale_audits(ctx["sessionmaker"])
+    failed = await audit_job.sweep_stale_audits(ctx["sessionmaker"])
+    if failed:
+        text = (
+            f"{failed} site audit(s) were marked failed: they made no progress for 30 minutes "
+            "or never started, so the worker probably stopped or restarted.\n\n"
+            "Check the worker: docker compose ps, docker compose logs worker"
+        )
+        await send_ops_alert(get_settings(), "Site audits stopped", text)
+    return failed
 
 
 async def startup(ctx: dict[str, Any]) -> None:
@@ -118,20 +169,32 @@ def redis_settings() -> RedisSettings:
 class WorkerSettings:
     functions: ClassVar[list[Any]] = [
         ping,
-        sweep_usage_reservations,
-        func(collect_rank_results, timeout=5 * 60),  # docs/07: rank collect 5 minutes
-        daily_rank_schedule,
+        func(alert_on_failure(sweep_usage_reservations)),
+        func(alert_on_failure(collect_rank_results), timeout=5 * 60),  # docs/07: 5 minutes
+        func(alert_on_failure(daily_rank_schedule)),
         # A 500-page audit takes minutes; 5,000 pages with a Crawl-delay can take an
         # hour or more. Retried after a worker crash: the job resumes, never re-pays.
-        func(run_site_audit, timeout=2 * 60 * 60, max_tries=3),
-        sweep_stale_audits,
+        func(
+            alert_on_failure(run_site_audit, AUDIT_TRIES),
+            timeout=2 * 60 * 60,
+            max_tries=AUDIT_TRIES,
+        ),
+        func(alert_on_failure(sweep_stale_audits)),
     ]
     cron_jobs: ClassVar[list[Any]] = [
-        cron(sweep_usage_reservations, minute=set(range(0, 60, 10)), run_at_startup=True),
+        cron(
+            alert_on_failure(sweep_usage_reservations),
+            minute=set(range(0, 60, 10)),
+            run_at_startup=True,
+        ),
         # Offset from the sweeper; unique=True (default) keeps one run at a time.
-        cron(collect_rank_results, minute=set(range(5, 60, 10)), timeout=5 * 60),
-        cron(daily_rank_schedule, hour={2}, minute={0}, timeout=60 * 60),
-        cron(sweep_stale_audits, minute=set(range(2, 60, 5))),
+        cron(
+            alert_on_failure(collect_rank_results),
+            minute=set(range(5, 60, 10)),
+            timeout=5 * 60,
+        ),
+        cron(alert_on_failure(daily_rank_schedule), hour={2}, minute={0}, timeout=60 * 60),
+        cron(alert_on_failure(sweep_stale_audits), minute=set(range(2, 60, 5))),
     ]
     on_startup = startup
     on_shutdown = shutdown
