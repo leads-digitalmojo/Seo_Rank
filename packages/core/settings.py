@@ -78,10 +78,19 @@ class Settings(BaseSettings):
     crawler_user_agent: str = "DhronaSEOBot/1.0 (+https://seo.example.com/bot)"
     crawler_max_pages_default: int = 500
     crawler_max_pages_hard: int = 5000
+    # Extra ports the crawler may use outside production, e.g. "8000,8080" for a local
+    # test site. Ignored in production: only 80 and 443 there.
+    crawler_dev_ports: str = ""
 
     @property
     def is_production(self) -> bool:
         return self.app_env == "production"
+
+    @property
+    def crawler_extra_ports(self) -> list[int]:
+        if self.is_production or not self.crawler_dev_ports.strip():
+            return []
+        return [int(p) for p in self.crawler_dev_ports.split(",") if p.strip()]
 
     @property
     def jwks_url(self) -> str | None:

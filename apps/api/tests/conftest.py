@@ -38,6 +38,11 @@ SUPABASE_URL = "https://test-project.supabase.co"
 ISSUER = f"{SUPABASE_URL}/auth/v1"
 KID = "test-key-1"
 TABLES = [
+    "audit_lighthouse",
+    "audit_issues",
+    "audit_links",
+    "audit_pages",
+    "audits",
     "rank_results",
     "rank_check_tasks",
     "rank_check_batches",

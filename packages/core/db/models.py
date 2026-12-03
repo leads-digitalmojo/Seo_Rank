@@ -477,3 +477,194 @@ class RankResult(Base):
     url: Mapped[str | None] = mapped_column(Text)
     serp_features: Mapped[list[str]] = mapped_column(JSONB, nullable=False, server_default="[]")
     depth: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+# ---------- Site audit (M5) ----------
+
+
+class AuditStatus(StrEnum):
+    queued = "queued"
+    running = "running"
+    done = "done"
+    failed = "failed"
+    cancelled = "cancelled"
+
+
+class Severity(StrEnum):
+    error = "error"
+    warning = "warning"
+    notice = "notice"
+
+
+class Audit(Base):
+    __tablename__ = "audits"
+    __table_args__ = (
+        CheckConstraint(f"status IN ({_values(AuditStatus)})", name="status_valid"),
+        CheckConstraint("progress BETWEEN 0 AND 100", name="progress_valid"),
+        CheckConstraint("max_pages BETWEEN 1 AND 5000", name="max_pages_valid"),
+        CheckConstraint("lighthouse_pages BETWEEN 0 AND 10", name="lighthouse_pages_valid"),
+        Index("ix_audits_org_project_created", "org_id", "project_id", "created_at"),
+        Index("ix_audits_status_progress", "status", "last_progress_at"),
+        # One audit at a time per project.
+        Index(
+            "uq_audits_one_active",
+            "project_id",
+            unique=True,
+            postgresql_where="status IN ('queued', 'running')",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    start_url: Mapped[str] = mapped_column(Text, nullable=False)
+    max_pages: Mapped[int] = mapped_column(Integer, nullable=False)
+    render_js: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    lighthouse_pages: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    progress: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    pages_crawled: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    # The crawl stopped at max_pages with URLs left over (orphan checks are skipped then).
+    hit_page_limit: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    score: Mapped[Decimal | None] = mapped_column(Numeric(4, 1))
+    errors: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    warnings: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    notices: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    cost_usd: Mapped[Decimal] = mapped_column(USD, nullable=False, server_default="0")
+    error: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("profiles.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = created_at_col()
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Heartbeat: the sweeper fails a running audit with no progress for 30 minutes.
+    last_progress_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AuditPage(Base):
+    """One URL the crawler fetched (or was not allowed to fetch)."""
+
+    __tablename__ = "audit_pages"
+    __table_args__ = (
+        UniqueConstraint("audit_id", "url"),
+        Index("ix_audit_pages_org_audit", "org_id", "audit_id"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    audit_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("audits.id", ondelete="CASCADE"), nullable=False
+    )
+    url: Mapped[str] = mapped_column(Text, nullable=False)
+    final_url: Mapped[str | None] = mapped_column(Text)
+    status_code: Mapped[int | None] = mapped_column(Integer)  # None: not fetched; 0: no answer
+    fetch_error: Mapped[str | None] = mapped_column(Text)
+    redirects: Mapped[list[str]] = mapped_column(JSONB, nullable=False, server_default="[]")
+    content_type: Mapped[str | None] = mapped_column(Text)
+    is_html: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    title: Mapped[str | None] = mapped_column(Text)
+    meta_description: Mapped[str | None] = mapped_column(Text)
+    h1_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    word_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    canonical: Mapped[str | None] = mapped_column(Text)
+    noindex: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    response_ms: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    depth: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    images_missing_alt: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    mixed_content: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    javascript_shell: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    blocked_by_robots: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    in_sitemap: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    links_out: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    inbound_links: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    content_hash: Mapped[str | None] = mapped_column(String(40))
+    html_s3_key: Mapped[str | None] = mapped_column(Text)
+    crawled_at: Mapped[datetime] = created_at_col()
+
+
+class AuditLink(Base):
+    __tablename__ = "audit_links"
+    __table_args__ = (
+        UniqueConstraint("from_page_id", "to_url"),
+        Index("ix_audit_links_org_audit", "org_id", "audit_id"),
+        Index("ix_audit_links_audit_to_url", "audit_id", "to_url"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    audit_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("audits.id", ondelete="CASCADE"), nullable=False
+    )
+    from_page_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("audit_pages.id", ondelete="CASCADE"), nullable=False
+    )
+    to_url: Mapped[str] = mapped_column(Text, nullable=False)
+    is_internal: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    nofollow: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    # Filled for external links when they are checked (internal: see audit_pages).
+    status_code: Mapped[int | None] = mapped_column(Integer)
+    check_error: Mapped[str | None] = mapped_column(Text)
+
+
+class AuditIssue(Base):
+    __tablename__ = "audit_issues"
+    __table_args__ = (
+        CheckConstraint(f"severity IN ({_values(Severity)})", name="severity_valid"),
+        Index("ix_audit_issues_org_audit_severity", "org_id", "audit_id", "severity"),
+        Index("ix_audit_issues_audit_code", "audit_id", "code"),
+        Index("ix_audit_issues_page", "page_id"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    audit_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("audits.id", ondelete="CASCADE"), nullable=False
+    )
+    page_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("audit_pages.id", ondelete="CASCADE")
+    )
+    code: Mapped[str] = mapped_column(String(48), nullable=False)
+    severity: Mapped[str] = mapped_column(String(16), nullable=False)
+    detail: Mapped[dict[str, object]] = mapped_column(JSONB, nullable=False, server_default="{}")
+
+
+class AuditLighthouse(Base):
+    """Lighthouse scores (0 to 100) for one page of an audit. Paid, opt-in."""
+
+    __tablename__ = "audit_lighthouse"
+    __table_args__ = (
+        UniqueConstraint("audit_id", "page_id"),
+        Index("ix_audit_lighthouse_org_audit", "org_id", "audit_id"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    audit_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("audits.id", ondelete="CASCADE"), nullable=False
+    )
+    page_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("audit_pages.id", ondelete="CASCADE"), nullable=False
+    )
+    url: Mapped[str] = mapped_column(Text, nullable=False)
+    performance: Mapped[int | None] = mapped_column(Integer)
+    seo: Mapped[int | None] = mapped_column(Integer)
+    accessibility: Mapped[int | None] = mapped_column(Integer)
+    best_practices: Mapped[int | None] = mapped_column(Integer)
+    data_s3_key: Mapped[str | None] = mapped_column(Text)
+    cost_usd: Mapped[Decimal] = mapped_column(USD, nullable=False, server_default="0")
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at_col()
