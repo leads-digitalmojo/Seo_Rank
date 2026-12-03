@@ -36,7 +36,7 @@ from core.providers.dataforseo.client import (
     DataForSeoClient,
     classify,
 )
-from core.providers.dataforseo.locations import labs_language, location_code
+from core.providers.dataforseo.locations import labs_language, location_code, serp_language
 from core.providers.errors import BudgetExceeded, ProviderRequestInvalid, ProviderUnavailable
 from core.usage.metering import Meter, UsageContext, to_usd
 
@@ -282,7 +282,7 @@ class DataForSeoProvider:
             {
                 "keyword": t.keyword,
                 "location_code": location,
-                "language_code": language,
+                "language_code": serp_language(language),
                 "device": t.device,
                 "os": "windows" if t.device == "desktop" else "android",
                 "depth": depth,

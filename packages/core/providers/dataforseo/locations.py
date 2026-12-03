@@ -124,6 +124,15 @@ def location_code(country: str) -> int:
     return location.code
 
 
+# Where the SERP API spells a Labs language differently (checked by `make locations`).
+SERP_LANGUAGE_ALIASES = {"nb": "no"}
+
+
+def serp_language(language: str) -> str:
+    """The language code to send the SERP API: Labs' Norwegian "nb" is "no" there."""
+    return SERP_LANGUAGE_ALIASES.get(language.lower(), language)
+
+
 def labs_language(country: str, language: str) -> str:
     """Labs' own spelling of `language` for this country ("zh-cn" -> "zh-CN").
     Raise ValueError unless Labs has data for this country and language."""
