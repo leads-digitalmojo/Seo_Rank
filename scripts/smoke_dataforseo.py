@@ -3,9 +3,9 @@
 Makes one cheap, REAL call through the normal metered path, so the cost lands in
 usage_events and shows on the org's usage page:
 
-    make smoke ORG=<org uuid>                       # Labs keyword ideas, about $0.012
+    make smoke ORG=<org uuid>                       # Labs keyword ideas (about a cent)
     make smoke ORG=<org uuid> ARGS="--prices"       # also compare pricing.py with the account
-    make smoke ORG=<org uuid> ARGS="--anthropic"    # also one tiny Haiku call (< $0.001)
+    make smoke ORG=<org uuid> ARGS="--anthropic"    # also one tiny Haiku call
     make smoke ORG=<org uuid> ARGS="--prove-block"  # show an over-budget call is refused
 
 Reads settings from the environment (`make smoke` loads the root .env).
@@ -68,6 +68,14 @@ PRICE_CHECKS = [
     (("dataforseo_labs", "keyword_ideas", "live"), "priority_normal", "per_request",
      pricing.LABS_TASK_USD),
     (("dataforseo_labs", "keyword_ideas", "live"), "priority_normal", "per_result",
+     pricing.LABS_ROW_USD),
+    (("dataforseo_labs", "domain_rank_overview", "live"), "priority_normal", "per_request",
+     pricing.LABS_TASK_USD),
+    (("dataforseo_labs", "domain_rank_overview", "live"), "priority_normal", "per_result",
+     pricing.LABS_ROW_USD),
+    (("dataforseo_labs", "ranked_keywords", "live"), "priority_normal", "per_request",
+     pricing.LABS_TASK_USD),
+    (("dataforseo_labs", "ranked_keywords", "live"), "priority_normal", "per_result",
      pricing.LABS_ROW_USD),
     (("serp", "task_post"), "priority_normal", "per_request", pricing.SERP_STANDARD_PAGE_USD),
     (("serp", "task_post"), "priority_high", "per_request", pricing.SERP_PRIORITY_PAGE_USD),
@@ -149,6 +157,29 @@ async def main(args: argparse.Namespace) -> int:
             )
             print(f"  raw response saved to {args.record}")
 
+        if args.domain:
+            estimate = provider.estimate("domain_overview", limit=args.limit)
+            print(f"Domain overview for {args.domain!r} ({market}), top {args.limit} keywords")
+            print(f"  estimate ${estimate} (two Labs requests)")
+            overview = await provider.domain_overview(
+                args.domain, args.country, args.language, args.limit
+            )
+            print(
+                f"  charged ${overview.cost_usd}; organic traffic {overview.organic_traffic}, "
+                f"keywords {overview.organic_keywords}, positions {overview.positions}"
+            )
+            for kw in overview.top_keywords:
+                print(f"    {kw.keyword!r}: position {kw.position}, traffic {kw.traffic}")
+
+        if args.ads:
+            keywords = [i.keyword for i in result.items]
+            ads_estimate = provider.estimate("keyword_metrics", keywords=keywords)
+            print(f"Google Ads volume for {keywords} (estimate ${ads_estimate})")
+            metrics = await provider.keyword_metrics(keywords, args.country, args.language)
+            print(f"  charged ${metrics.cost_usd}; skipped {metrics.skipped}")
+            for m in metrics.items:
+                print(f"    {m.keyword!r}: volume {m.search_volume}, cpc {m.cpc}")
+
         if args.anthropic:
             claude = AnthropicClient(meter, ctx, settings)
             message = await claude.create(
@@ -193,6 +224,10 @@ if __name__ == "__main__":
     parser.add_argument("--limit", type=int, default=3)
     parser.add_argument("--prices", action="store_true", help="compare pricing.py (free)")
     parser.add_argument("--anthropic", action="store_true", help="one tiny Haiku call")
+    parser.add_argument("--domain", help="also run a domain overview (top --limit keywords)")
+    parser.add_argument(
+        "--ads", action="store_true", help="also fetch Google Ads volume for the ideas"
+    )
     parser.add_argument("--prove-block", action="store_true", help="show a refused call")
     parser.add_argument("--record", help="save the raw Labs response here (test fixture)")
     sys.exit(asyncio.run(main(parser.parse_args())))

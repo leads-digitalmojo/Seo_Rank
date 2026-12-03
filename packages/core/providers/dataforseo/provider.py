@@ -5,13 +5,18 @@ any HTTP request) -> call -> settle with DataForSEO's real `cost`.
 """
 
 import logging
+import re
 from decimal import Decimal
 from typing import Any
 
 from core.providers.base import (
     AccountStatus,
+    DomainKeyword,
+    DomainOverview,
     KeywordIdea,
     KeywordIdeasResult,
+    KeywordMetric,
+    KeywordMetricsResult,
     MonthlySearch,
 )
 from core.providers.dataforseo import pricing
@@ -24,15 +29,54 @@ from core.providers.dataforseo.client import (
     DataForSeoClient,
     classify,
 )
-from core.providers.dataforseo.locations import location_code
-from core.providers.errors import ProviderRequestInvalid, ProviderUnavailable
+from core.providers.dataforseo.locations import labs_language, location_code
+from core.providers.errors import BudgetExceeded, ProviderRequestInvalid, ProviderUnavailable
 from core.usage.metering import Meter, UsageContext, to_usd
 
 logger = logging.getLogger(__name__)
 
 KEYWORD_IDEAS_PATH = "/v3/dataforseo_labs/google/keyword_ideas/live"
+DOMAIN_RANK_OVERVIEW_PATH = "/v3/dataforseo_labs/google/domain_rank_overview/live"
+RANKED_KEYWORDS_PATH = "/v3/dataforseo_labs/google/ranked_keywords/live"
+ADS_SEARCH_VOLUME_PATH = "/v3/keywords_data/google_ads/search_volume/live"
 USER_DATA_PATH = "/v3/appendix/user_data"
 MAX_KEYWORD_IDEAS = 1000
+MAX_TOP_KEYWORDS = 1000
+
+# Google Ads fails a whole search_volume request when one keyword is longer than
+# 80 characters, has more than 10 words, or contains one of these symbols or an emoji.
+ADS_MAX_KEYWORD_CHARS = 80
+ADS_MAX_KEYWORD_WORDS = 10
+_ADS_BAD_CHARS = re.compile(r"[!@%,*(){}<>|^~;=?`]|[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F]")
+# Languages Google Ads accepts (from the free GET /v3/keywords_data/google_ads/languages;
+# list as published in OpenSEO, checked 2026-11-13). Some use other codes than Labs.
+ADS_LANGUAGES = set(
+    "ar bn bg ca zh_CN zh_TW hr cs da nl en et fa fi fr de el iw hi hu is id it ja ko lv lt "
+    "ms no pl pt ro ru sr sk sl es sv tl ta te th tr uk ur vi".split()
+)
+ADS_LANGUAGE_ALIASES = {"nb": "no", "he": "iw", "zh-cn": "zh_CN", "zh-tw": "zh_TW"}
+
+
+def is_ads_keyword(keyword: str) -> bool:
+    """Whether Google Ads search_volume accepts this keyword text."""
+    return (
+        0 < len(keyword) <= ADS_MAX_KEYWORD_CHARS
+        and len(keyword.split()) <= ADS_MAX_KEYWORD_WORDS
+        and not _ADS_BAD_CHARS.search(keyword)
+    )
+
+
+def ads_language(language: str) -> str | None:
+    """The code to send Google Ads, or None for a language it does not have.
+    Without a language Google Ads returns the same volumes as for English."""
+    code = ADS_LANGUAGE_ALIASES.get(language.lower(), language.lower())
+    return code if code in ADS_LANGUAGES else None
+
+
+def bare_domain(domain: str) -> str:
+    """Labs wants a domain without scheme or www: 'www.example.com' -> 'example.com'."""
+    domain = domain.strip().lower().rstrip(".")
+    return domain[4:] if domain.startswith("www.") else domain
 
 
 class DataForSeoProvider:
@@ -74,15 +118,11 @@ class DataForSeoProvider:
         if not seed:
             raise ProviderRequestInvalid("Enter a seed keyword", provider=PROVIDER)
         limit = max(1, min(limit, MAX_KEYWORD_IDEAS))
-        try:
-            location = location_code(country)
-        except ValueError as exc:
-            raise ProviderRequestInvalid(str(exc), provider=PROVIDER) from exc
+        market = _labs_market(country, language)
 
         task_payload = {
             "keywords": [seed],
-            "location_code": location,
-            "language_code": language.lower(),
+            **market,
             "limit": limit,
             "include_clickstream_data": False,
             "include_serp_info": False,
@@ -103,6 +143,110 @@ class DataForSeoProvider:
             total_count=result.get("total_count"),
             cost_usd=cost,
         )
+
+    async def keyword_metrics(
+        self, keywords: list[str], country: str, language: str
+    ) -> KeywordMetricsResult:
+        """Google Ads search volume for up to 1,000 keywords (one flat-priced request)."""
+        seen: set[str] = set()
+        sendable: list[str] = []
+        skipped: list[str] = []
+        for raw in keywords:
+            keyword = " ".join(raw.split()).lower()
+            if not keyword or keyword in seen:
+                continue
+            seen.add(keyword)
+            (sendable if is_ads_keyword(keyword) else skipped).append(keyword)
+        if len(sendable) > pricing.GOOGLE_ADS_MAX_KEYWORDS:
+            raise ProviderRequestInvalid(
+                f"At most {pricing.GOOGLE_ADS_MAX_KEYWORDS} keywords per request",
+                provider=PROVIDER,
+            )
+        if not sendable:
+            return KeywordMetricsResult(items=[], skipped=skipped, cost_usd=Decimal(0))
+
+        try:
+            location = location_code(country)
+        except ValueError as exc:
+            raise ProviderRequestInvalid(str(exc), provider=PROVIDER) from exc
+        task_payload: dict[str, Any] = {"keywords": sendable, "location_code": location}
+        language_code = ads_language(language)
+        if language_code:
+            task_payload["language_code"] = language_code
+        estimate = pricing.estimate("keyword_metrics", keywords=sendable)
+        task, cost = await self._metered_post(
+            "keyword_metrics", ADS_SEARCH_VOLUME_PATH, task_payload, estimate
+        )
+        # Keywords Data returns the keyword items directly in `result` (no `items`).
+        items = [_keyword_metric(item) for item in (task.get("result") or [])]
+        return KeywordMetricsResult(
+            items=[i for i in items if i is not None], skipped=skipped, cost_usd=cost
+        )
+
+    async def domain_overview(
+        self, domain: str, country: str, language: str, top_limit: int
+    ) -> DomainOverview:
+        """Traffic totals (domain_rank_overview), then the top organic keywords
+        (ranked_keywords). Two Labs requests; the second is skipped when the domain
+        has no organic keywords, since it would cost a request and return nothing."""
+        target = bare_domain(domain)
+        if not target:
+            raise ProviderRequestInvalid("Enter a domain", provider=PROVIDER)
+        market = _labs_market(country, language)
+        top_limit = max(0, min(top_limit, MAX_TOP_KEYWORDS))
+        # Refuse up front when both calls together do not fit the budget.
+        await self.meter.check(self.ctx, pricing.estimate("domain_overview", limit=top_limit))
+
+        task, cost = await self._metered_post(
+            "domain_rank_overview",
+            DOMAIN_RANK_OVERVIEW_PATH,
+            {"target": target, **market, "limit": 1},
+            pricing.estimate("domain_rank_overview"),
+        )
+        result = (task.get("result") or [{}])[0] or {}
+        metrics = ((result.get("items") or [{}])[0] or {}).get("metrics") or {}
+        organic = metrics.get("organic") or {}
+        paid = metrics.get("paid") or {}
+        overview = DomainOverview(
+            domain=target,
+            country=country.upper(),
+            language=language.lower(),
+            organic_traffic=organic.get("etv"),
+            organic_keywords=organic.get("count"),
+            paid_traffic=paid.get("etv"),
+            paid_keywords=paid.get("count"),
+            positions={
+                k: int(v) for k, v in organic.items() if k.startswith("pos_") and v is not None
+            },
+            has_data=bool(organic.get("count")),
+            cost_usd=cost,
+        )
+        if not overview.has_data or top_limit == 0:
+            return overview
+
+        try:
+            task, ranked_cost = await self._metered_post(
+                "ranked_keywords",
+                RANKED_KEYWORDS_PATH,
+                {
+                    "target": target,
+                    **market,
+                    "limit": top_limit,
+                    "item_types": ["organic"],
+                    "order_by": ["ranked_serp_element.serp_item.etv,desc"],
+                },
+                pricing.estimate("ranked_keywords", limit=top_limit),
+            )
+        except BudgetExceeded:
+            # Someone else spent the headroom between our check and this call. Keep
+            # the overview we paid for instead of failing the whole request.
+            overview.note = "Top keywords were skipped: the monthly budget ran out."
+            return overview
+        result = (task.get("result") or [{}])[0] or {}
+        keywords = [_domain_keyword(item) for item in (result.get("items") or [])]
+        overview.top_keywords = [k for k in keywords if k is not None]
+        overview.cost_usd = cost + ranked_cost
+        return overview
 
     async def _metered_post(
         self,
@@ -158,6 +302,17 @@ class DataForSeoProvider:
         raise error
 
 
+def _labs_market(country: str, language: str) -> dict[str, Any]:
+    """location_code and language_code for a Labs country and language, or a 422 error."""
+    try:
+        return {
+            "location_code": location_code(country),
+            "language_code": labs_language(country, language),
+        }
+    except ValueError as exc:
+        raise ProviderRequestInvalid(str(exc), provider=PROVIDER) from exc
+
+
 def _first_task(body: dict[str, Any]) -> dict[str, Any]:
     tasks = body.get("tasks") or []
     if not tasks or not isinstance(tasks[0], dict):
@@ -183,6 +338,48 @@ def _units(result: CallResult, task: dict[str, Any]) -> dict[str, object]:
     }
 
 
+def _monthly(rows: object) -> list[MonthlySearch]:
+    return [
+        MonthlySearch(year=m["year"], month=m["month"], search_volume=m.get("search_volume"))
+        for m in (rows if isinstance(rows, list) else [])
+        if isinstance(m, dict) and m.get("year") and m.get("month")
+    ]
+
+
+def _keyword_metric(item: dict[str, Any]) -> KeywordMetric | None:
+    keyword = item.get("keyword")
+    if not keyword:
+        return None
+    index = item.get("competition_index")
+    return KeywordMetric(
+        keyword=keyword,
+        search_volume=item.get("search_volume"),
+        cpc=item.get("cpc"),
+        competition=index / 100 if isinstance(index, int | float) else None,
+        competition_level=item.get("competition"),  # Google Ads: "LOW" / "MEDIUM" / "HIGH"
+        monthly_searches=_monthly(item.get("monthly_searches")),
+    )
+
+
+def _domain_keyword(item: dict[str, Any]) -> DomainKeyword | None:
+    data = item.get("keyword_data") or {}
+    keyword = data.get("keyword")
+    if not keyword:
+        return None
+    info = data.get("keyword_info") or {}
+    props = data.get("keyword_properties") or {}
+    serp = (item.get("ranked_serp_element") or {}).get("serp_item") or {}
+    return DomainKeyword(
+        keyword=keyword,
+        position=serp.get("rank_absolute"),
+        url=serp.get("url"),
+        search_volume=info.get("search_volume"),
+        traffic=serp.get("etv"),
+        cpc=info.get("cpc"),
+        difficulty=props.get("keyword_difficulty"),
+    )
+
+
 def _keyword_idea(item: dict[str, Any]) -> KeywordIdea | None:
     keyword = item.get("keyword")
     if not keyword:
@@ -190,11 +387,7 @@ def _keyword_idea(item: dict[str, Any]) -> KeywordIdea | None:
     info = item.get("keyword_info") or {}
     props = item.get("keyword_properties") or {}
     intent = (item.get("search_intent_info") or {}).get("main_intent")
-    monthly = [
-        MonthlySearch(year=m["year"], month=m["month"], search_volume=m.get("search_volume"))
-        for m in (info.get("monthly_searches") or [])
-        if isinstance(m, dict) and m.get("year") and m.get("month")
-    ]
+    monthly = _monthly(info.get("monthly_searches"))
     return KeywordIdea(
         keyword=keyword,
         search_volume=info.get("search_volume"),

@@ -1,0 +1,82 @@
+{
+  "version": "0.1.20261201",
+  "status_code": 20000,
+  "status_message": "Ok.",
+  "time": "0.5 sec.",
+  "cost": 0.01212,
+  "tasks_count": 1,
+  "tasks_error": 0,
+  "tasks": [
+    {
+      "id": "12030000-0000-0000-0000-000000000001",
+      "status_code": 20000,
+      "status_message": "Ok.",
+      "time": "0.4 sec.",
+      "cost": 0.01212,
+      "result_count": 1,
+      "path": [
+        "v3",
+        "dataforseo_labs",
+        "google",
+        "domain_rank_overview",
+        "live"
+      ],
+      "data": {
+        "api": "dataforseo_labs",
+        "function": "domain_rank_overview",
+        "se_type": "google",
+        "target": "example.com",
+        "location_code": 2356,
+        "language_code": "en",
+        "limit": 1
+      },
+      "result": [
+        {
+          "se_type": "google",
+          "target": "example.com",
+          "location_code": 2356,
+          "language_code": "en",
+          "total_count": 1,
+          "items_count": 1,
+          "items": [
+            {
+              "se_type": "google",
+              "location_code": 2356,
+              "language_code": "en",
+              "metrics": {
+                "organic": {
+                  "pos_1": 12,
+                  "pos_2_3": 30,
+                  "pos_4_10": 95,
+                  "pos_11_20": 140,
+                  "pos_21_30": 120,
+                  "pos_31_40": 90,
+                  "pos_41_50": 80,
+                  "pos_51_60": 70,
+                  "pos_61_70": 60,
+                  "pos_71_80": 50,
+                  "pos_81_90": 40,
+                  "pos_91_100": 30,
+                  "etv": 5320.4,
+                  "impressions_etv": 90000.1,
+                  "count": 817,
+                  "estimated_paid_traffic_cost": 4100.2,
+                  "is_new": 20,
+                  "is_up": 40,
+                  "is_down": 35,
+                  "is_lost": 12
+                },
+                "paid": {
+                  "pos_1": 0,
+                  "etv": 0,
+                  "count": 0,
+                  "estimated_paid_traffic_cost": 0
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

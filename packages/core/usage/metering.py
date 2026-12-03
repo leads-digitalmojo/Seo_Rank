@@ -90,6 +90,54 @@ class Meter:
     # Called after commit for each alert. Failures are logged, never raised.
     on_alert: AlertHandler | None = None
 
+    # ------------------------------------------------------------------ check
+
+    async def _month_totals(self, ctx: UsageContext) -> tuple[Decimal, Decimal, Decimal, Decimal]:
+        """(org budget, org spent, org reserved, global used) for this month. No locks."""
+        month = month_start()
+        async with self.sessionmaker() as session:
+            org_budget = await session.scalar(
+                select(Organization.monthly_budget_usd).where(Organization.id == ctx.org_id)
+            )
+            if org_budget is None:
+                raise LookupError(f"organization {ctx.org_id} not found")
+            row = await session.scalar(
+                select(OrgBudgetMonth).where(
+                    OrgBudgetMonth.org_id == ctx.org_id, OrgBudgetMonth.month == month
+                )
+            )
+            global_used = await session.scalar(
+                select(
+                    func.coalesce(
+                        func.sum(OrgBudgetMonth.spent_usd + OrgBudgetMonth.reserved_usd), 0
+                    )
+                ).where(OrgBudgetMonth.month == month)
+            )
+        spent = row.spent_usd if row else ZERO
+        reserved = row.reserved_usd if row else ZERO
+        return to_usd(org_budget), spent, reserved, to_usd(global_used or 0)
+
+    async def remaining(self, ctx: UsageContext) -> Decimal:
+        """What the org can still spend this month: the smaller of its own headroom
+        and the global cap's headroom. Read-only."""
+        budget, spent, reserved, global_used = await self._month_totals(ctx)
+        global_left = to_usd(self.settings.global_monthly_cap_usd) - global_used
+        return max(ZERO, min(budget - spent - reserved, global_left))
+
+    async def check(self, ctx: UsageContext, estimate_usd: Decimal) -> None:
+        """Raise BudgetExceeded now if `estimate_usd` does not fit. Reserves nothing.
+
+        For operations made of several paid calls: check the total before the first
+        call, so the usual over-budget case is refused before anything is spent. Each
+        call still reserves for itself, and that reservation is the binding check.
+        """
+        budget, spent, reserved, global_used = await self._month_totals(ctx)
+        if spent + reserved + estimate_usd > budget:
+            raise BudgetExceeded("org", budget, spent, reserved, estimate_usd)
+        cap = to_usd(self.settings.global_monthly_cap_usd)
+        if global_used + estimate_usd > cap:
+            raise BudgetExceeded("global", cap, global_used, ZERO, estimate_usd)
+
     # ------------------------------------------------------------------ reserve
 
     async def reserve(

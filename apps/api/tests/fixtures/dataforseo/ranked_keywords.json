@@ -1,0 +1,201 @@
+{
+  "version": "0.1.20261201",
+  "status_code": 20000,
+  "status_message": "Ok.",
+  "time": "0.5 sec.",
+  "cost": 0.01236,
+  "tasks_count": 1,
+  "tasks_error": 0,
+  "tasks": [
+    {
+      "id": "12030000-0000-0000-0000-000000000001",
+      "status_code": 20000,
+      "status_message": "Ok.",
+      "time": "0.4 sec.",
+      "cost": 0.01236,
+      "result_count": 1,
+      "path": [
+        "v3",
+        "dataforseo_labs",
+        "google",
+        "ranked_keywords",
+        "live"
+      ],
+      "data": {
+        "api": "dataforseo_labs",
+        "function": "ranked_keywords",
+        "se_type": "google",
+        "target": "example.com",
+        "location_code": 2356,
+        "language_code": "en",
+        "limit": 3
+      },
+      "result": [
+        {
+          "se_type": "google",
+          "target": "example.com",
+          "location_code": 2356,
+          "language_code": "en",
+          "total_count": 817,
+          "items_count": 3,
+          "metrics": {
+            "organic": {
+              "count": 817,
+              "etv": 5320.4
+            }
+          },
+          "metrics_absolute": {},
+          "items": [
+            {
+              "se_type": "google",
+              "keyword_data": {
+                "se_type": "google",
+                "keyword": "example widgets",
+                "location_code": 2356,
+                "language_code": "en",
+                "keyword_info": {
+                  "se_type": "google",
+                  "competition": 0.3,
+                  "competition_level": "MEDIUM",
+                  "cpc": 1.25,
+                  "search_volume": 2400,
+                  "monthly_searches": []
+                },
+                "keyword_properties": {
+                  "se_type": "google",
+                  "core_keyword": null,
+                  "keyword_difficulty": 35,
+                  "detected_language": "en",
+                  "is_another_language": false
+                },
+                "search_intent_info": {
+                  "se_type": "google",
+                  "main_intent": "commercial"
+                }
+              },
+              "ranked_serp_element": {
+                "se_type": "google",
+                "serp_item": {
+                  "se_type": "google",
+                  "type": "organic",
+                  "rank_group": 1,
+                  "rank_absolute": 1,
+                  "domain": "example.com",
+                  "url": "https://example.com/widgets",
+                  "etv": 744.0,
+                  "is_new": false
+                },
+                "check_url": "https://www.google.co.in/search?q=x",
+                "serp_item_types": [
+                  "organic"
+                ],
+                "se_results_count": 1000000,
+                "keyword_difficulty": 35,
+                "is_lost": false,
+                "last_updated_time": "2026-11-30 10:00:00 +00:00"
+              }
+            },
+            {
+              "se_type": "google",
+              "keyword_data": {
+                "se_type": "google",
+                "keyword": "buy widgets online",
+                "location_code": 2356,
+                "language_code": "en",
+                "keyword_info": {
+                  "se_type": "google",
+                  "competition": 0.3,
+                  "competition_level": "MEDIUM",
+                  "cpc": 1.25,
+                  "search_volume": 1300,
+                  "monthly_searches": []
+                },
+                "keyword_properties": {
+                  "se_type": "google",
+                  "core_keyword": null,
+                  "keyword_difficulty": 48,
+                  "detected_language": "en",
+                  "is_another_language": false
+                },
+                "search_intent_info": {
+                  "se_type": "google",
+                  "main_intent": "commercial"
+                }
+              },
+              "ranked_serp_element": {
+                "se_type": "google",
+                "serp_item": {
+                  "se_type": "google",
+                  "type": "organic",
+                  "rank_group": 3,
+                  "rank_absolute": 3,
+                  "domain": "example.com",
+                  "url": "https://example.com/shop",
+                  "etv": 130.5,
+                  "is_new": false
+                },
+                "check_url": "https://www.google.co.in/search?q=x",
+                "serp_item_types": [
+                  "organic"
+                ],
+                "se_results_count": 1000000,
+                "keyword_difficulty": 48,
+                "is_lost": false,
+                "last_updated_time": "2026-11-30 10:00:00 +00:00"
+              }
+            },
+            {
+              "se_type": "google",
+              "keyword_data": {
+                "se_type": "google",
+                "keyword": "widget guide",
+                "location_code": 2356,
+                "language_code": "en",
+                "keyword_info": {
+                  "se_type": "google",
+                  "competition": 0.3,
+                  "competition_level": "MEDIUM",
+                  "cpc": 1.25,
+                  "search_volume": 880,
+                  "monthly_searches": []
+                },
+                "keyword_properties": {
+                  "se_type": "google",
+                  "core_keyword": null,
+                  "keyword_difficulty": 22,
+                  "detected_language": "en",
+                  "is_another_language": false
+                },
+                "search_intent_info": {
+                  "se_type": "google",
+                  "main_intent": "commercial"
+                }
+              },
+              "ranked_serp_element": {
+                "se_type": "google",
+                "serp_item": {
+                  "se_type": "google",
+                  "type": "organic",
+                  "rank_group": 8,
+                  "rank_absolute": 8,
+                  "domain": "example.com",
+                  "url": "https://example.com/guide",
+                  "etv": 22.1,
+                  "is_new": false
+                },
+                "check_url": "https://www.google.co.in/search?q=x",
+                "serp_item_types": [
+                  "organic"
+                ],
+                "se_results_count": 1000000,
+                "keyword_difficulty": 22,
+                "is_lost": false,
+                "last_updated_time": "2026-11-30 10:00:00 +00:00"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

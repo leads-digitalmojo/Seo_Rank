@@ -24,6 +24,7 @@ LABS_ROW_USD = D("0.00012")
 
 # --- Keywords Data, Google Ads search volume, live. Per request (up to 1,000 keywords).
 GOOGLE_ADS_LIVE_TASK_USD = D("0.09")
+GOOGLE_ADS_MAX_KEYWORDS = 1000
 
 # --- SERP, Google organic. Billed per page of 10 results.
 SERP_STANDARD_PAGE_USD = D("0.0006")  # task_post, normal priority (queued)
@@ -90,10 +91,17 @@ def estimate(
     """Upper-bound cost of one provider operation, by the names used in SeoDataProvider."""
     if operation == "keyword_ideas":
         return labs_usd(limit, clickstream)
+    if operation == "domain_rank_overview":
+        return labs_usd(1)  # one row: the domain's totals for the market
+    if operation == "ranked_keywords":
+        return labs_usd(limit)
     if operation == "domain_overview":
-        return labs_usd(1)
+        # domain_rank_overview, then ranked_keywords for the top `limit` keywords
+        # (that second request is not made when no keywords are asked for).
+        return labs_usd(1) + (labs_usd(limit) if limit > 0 else D("0"))
     if operation == "keyword_metrics":
-        return GOOGLE_ADS_LIVE_TASK_USD * max(1, math.ceil(len(keywords) / 1000))
+        requests = max(1, math.ceil(len(keywords) / GOOGLE_ADS_MAX_KEYWORDS))
+        return GOOGLE_ADS_LIVE_TASK_USD * requests
     if operation == "serp_submit":
         return sum((serp_task_usd(k, depth, priority) for k in keywords), D("0"))
     if operation == "backlinks_summary":

@@ -10,7 +10,11 @@ D = Decimal
 def test_labs_price_per_request_and_row() -> None:
     assert pricing.estimate("keyword_ideas", limit=100) == D("0.024")
     assert pricing.estimate("keyword_ideas", limit=100, clickstream=True) == D("0.048")
-    assert pricing.estimate("domain_overview") == D("0.01212")
+    assert pricing.estimate("domain_rank_overview") == D("0.01212")
+    assert pricing.estimate("ranked_keywords", limit=100) == D("0.024")
+    # overview row + 100 top keywords: two Labs requests
+    assert pricing.estimate("domain_overview", limit=100) == D("0.03612")
+    assert pricing.estimate("domain_overview", limit=0) == D("0.01212")  # totals only
 
 
 def test_serp_pricing() -> None:

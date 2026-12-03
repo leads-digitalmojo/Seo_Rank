@@ -259,3 +259,133 @@ async def test_ok_response_without_a_task_still_settles(usage_env) -> None:
     ev = only_event(usage_env)
     assert ev["status"] == "failed_billable"
     assert ev["actual_usd"] == D("0.01224")
+
+
+# ---------------------------------------------------------------- M3: Google Ads volume
+
+
+async def test_keyword_metrics_filters_keywords_google_ads_rejects(usage_env) -> None:
+    fake = FakeDataForSeo(fixture("ads_search_volume.json"))
+    result = await provider_for(usage_env, fake).keyword_metrics(
+        [
+            "Free SEO tools",
+            "free  seo tools",  # duplicate once normalized
+            "seo audit tool",
+            "what is seo?",  # "?" fails the whole Google Ads request
+            "a " * 11,  # more than 10 words
+            "x" * 81,  # longer than 80 characters
+            "seo 🚀",  # emoji
+        ],
+        "IN",
+        "en",
+    )
+    sent = json.loads(fake.requests[0].content)[0]
+    assert sent["keywords"] == ["free seo tools", "seo audit tool"]
+    assert sent["location_code"] == 2356
+    assert sent["language_code"] == "en"
+    assert len(result.skipped) == 4
+    first, second = result.items
+    assert (first.keyword, first.search_volume, first.cpc) == ("free seo tools", 8100, 0.92)
+    assert first.competition == 0.12  # Google Ads' 0-100 index as a 0-1 ratio
+    assert first.competition_level == "LOW"
+    assert second.search_volume is None and second.monthly_searches == []
+    assert result.cost_usd == D("0.09")
+    ev = only_event(usage_env)
+    assert (ev["status"], ev["estimated_usd"], ev["actual_usd"]) == (
+        "settled",
+        D("0.09"),
+        D("0.09"),
+    )
+
+
+async def test_keyword_metrics_language_aliases_and_unknown_languages(usage_env) -> None:
+    fake = FakeDataForSeo(fixture("ads_search_volume.json"), fixture("ads_search_volume.json"))
+    provider = provider_for(usage_env, fake)
+    await provider.keyword_metrics(["ord"], "NO", "nb")  # Google Ads calls Norwegian "no"
+    await provider.keyword_metrics(["fjalë"], "AL", "sq")  # Albanian: not in Google Ads
+    assert json.loads(fake.requests[0].content)[0]["language_code"] == "no"
+    assert "language_code" not in json.loads(fake.requests[1].content)[0]
+
+
+async def test_keyword_metrics_with_nothing_sendable_makes_no_call(usage_env) -> None:
+    fake = FakeDataForSeo()
+    result = await provider_for(usage_env, fake).keyword_metrics(["what?"], "IN", "en")
+    assert result.items == [] and result.skipped == ["what?"]
+    assert result.cost_usd == 0
+    assert fake.requests == []
+    assert usage_env.query("SELECT count(*) FROM usage_events")[0][0] == 0
+
+
+# ---------------------------------------------------------------- M3: domain overview
+
+
+async def test_domain_overview_makes_two_metered_calls(usage_env) -> None:
+    fake = FakeDataForSeo(fixture("domain_rank_overview.json"), fixture("ranked_keywords.json"))
+    result = await provider_for(usage_env, fake).domain_overview("www.Example.com", "in", "EN", 3)
+
+    first, second = (json.loads(r.content)[0] for r in fake.requests)
+    assert fake.requests[0].url.path.endswith("/domain_rank_overview/live")
+    assert first["target"] == "example.com"  # www. removed
+    assert (first["location_code"], first["language_code"]) == (2356, "en")
+    assert second["limit"] == 3 and second["item_types"] == ["organic"]
+    assert second["order_by"] == ["ranked_serp_element.serp_item.etv,desc"]
+
+    assert result.has_data and result.domain == "example.com"
+    assert (result.organic_traffic, result.organic_keywords) == (5320.4, 817)
+    assert result.positions["pos_1"] == 12 and result.paid_keywords == 0
+    top = result.top_keywords[0]
+    assert (top.keyword, top.position, top.search_volume, top.difficulty) == (
+        "example widgets",
+        1,
+        2400,
+        35,
+    )
+    assert top.url == "https://example.com/widgets" and top.traffic == 744.0
+    assert result.cost_usd == D("0.01212") + D("0.01236")
+    rows = usage_env.query("SELECT status, actual_usd FROM usage_events ORDER BY created_at")
+    assert rows == [("settled", D("0.01212")), ("settled", D("0.01236"))]
+
+
+async def test_domain_without_organic_keywords_skips_the_second_call(usage_env) -> None:
+    fake = FakeDataForSeo(fixture("domain_rank_overview_empty.json"))
+    result = await provider_for(usage_env, fake).domain_overview(
+        "no-traffic.example", "IN", "en", 100
+    )
+    assert len(fake.requests) == 1
+    assert not result.has_data and result.top_keywords == []
+    assert result.cost_usd == D("0.012")
+
+
+async def test_domain_overview_refused_up_front_when_both_calls_do_not_fit(usage_env) -> None:
+    usage_env.set_budget("0.03")  # one call fits ($0.012), both do not ($0.036)
+    fake = FakeDataForSeo()
+    with pytest.raises(BudgetExceeded):
+        await provider_for(usage_env, fake).domain_overview("example.com", "IN", "en", 100)
+    assert fake.requests == []
+    assert usage_env.query("SELECT count(*) FROM usage_events")[0][0] == 0
+
+
+async def test_domain_overview_keeps_the_paid_overview_if_the_second_call_is_refused(
+    usage_env, monkeypatch
+) -> None:
+    usage_env.set_budget("0.03")
+    provider = provider_for(usage_env, FakeDataForSeo(fixture("domain_rank_overview.json")))
+
+    async def budget_looked_fine(ctx, estimate) -> None:  # someone spent it meanwhile
+        return None
+
+    monkeypatch.setattr(provider.meter, "check", budget_looked_fine)
+    result = await provider.domain_overview("example.com", "IN", "en", 100)
+    assert result.organic_keywords == 817 and result.top_keywords == []
+    assert result.note and "budget" in result.note
+    assert result.cost_usd == D("0.01212")
+
+
+async def test_labs_rejects_a_language_the_country_does_not_have(usage_env) -> None:
+    fake = FakeDataForSeo()
+    provider = provider_for(usage_env, fake)
+    with pytest.raises(ProviderRequestInvalid, match="available in: de"):
+        await provider.keyword_ideas("autos", "DE", "en", 10)
+    with pytest.raises(ProviderRequestInvalid, match="not available"):
+        await provider.domain_overview("example.com", "IS", "en", 10)  # Iceland: no Labs data
+    assert fake.requests == []
