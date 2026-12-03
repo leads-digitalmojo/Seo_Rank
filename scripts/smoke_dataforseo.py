@@ -25,10 +25,12 @@ import httpx
 
 from core.db.session import create_engine, make_sessionmaker
 from core.providers.anthropic.client import AnthropicClient
+from core.providers.base import SerpTask
 from core.providers.dataforseo import pricing
 from core.providers.dataforseo.client import DataForSeoClient
 from core.providers.dataforseo.provider import DataForSeoProvider
 from core.providers.errors import BudgetExceeded
+from core.rank.checks import match_position, serp_features
 from core.settings import get_settings
 from core.usage.alerts import owner_email_alerts
 from core.usage.metering import Meter, UsageContext
@@ -180,6 +182,9 @@ async def main(args: argparse.Namespace) -> int:
             for m in metrics.items:
                 print(f"    {m.keyword!r}: volume {m.search_volume}, cpc {m.cpc}")
 
+        if args.serp:
+            exit_code = max(exit_code, await check_serp(provider, recorder, args))
+
         if args.anthropic:
             claude = AnthropicClient(meter, ctx, settings)
             message = await claude.create(
@@ -215,6 +220,49 @@ async def main(args: argparse.Namespace) -> int:
         await engine.dispose()
 
 
+async def check_serp(
+    provider: DataForSeoProvider, recorder: RecordingTransport, args: argparse.Namespace
+) -> int:
+    """One live rank check (top 10, standard queue): post the task, wait, read it back."""
+    estimate = provider.estimate(
+        "serp_submit", keywords=[args.seed], depth=10, resolve_poisoned=True
+    )
+    print(f"Rank check: where does {args.serp!r} rank for {args.seed!r}? (estimate ${estimate})")
+    submitted = await provider.serp_submit(
+        [SerpTask(tag="smoke", keyword=args.seed, device="desktop")],
+        args.country,
+        args.language,
+        depth=10,
+    )
+    task = submitted.tasks[0]
+    print(f"  charged ${submitted.cost_usd}; task {task.task_id} {task.error or ''}")
+    if task.task_id is None:
+        return 1
+    for _ in range(40):  # the standard queue usually answers within a few minutes
+        await asyncio.sleep(15)
+        result = await provider.serp_collect(task.task_id)
+        if result.status == "pending":
+            print("  still in the queue…")
+            continue
+        if result.status == "failed":
+            print(f"  failed: {result.message}", file=sys.stderr)
+            return 1
+        if args.record_serp and recorder.last_body:
+            await asyncio.to_thread(
+                Path(args.record_serp).write_text, json.dumps(recorder.last_body, indent=2) + "\n"
+            )
+            print(f"  raw response saved to {args.record_serp}")
+        for item in result.items:
+            if item.type == "organic":
+                print(f"    {item.rank_group:>3} {item.domain} {item.url}")
+        position, url = match_position(result.items, args.serp)
+        print(f"  {args.serp}: position {position} {url or ''}")
+        print(f"  SERP features: {serp_features(result.items)}")
+        return 0
+    print("  no result after 10 minutes; the worker would keep waiting", file=sys.stderr)
+    return 1
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--org-id", required=True, help="org that pays for the smoke calls")
@@ -228,6 +276,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "--ads", action="store_true", help="also fetch Google Ads volume for the ideas"
     )
+    parser.add_argument("--serp", help="also check where this domain ranks for --seed (top 10)")
     parser.add_argument("--prove-block", action="store_true", help="show a refused call")
+    parser.add_argument("--record-serp", help="save the raw SERP response here")
     parser.add_argument("--record", help="save the raw Labs response here (test fixture)")
     sys.exit(asyncio.run(main(parser.parse_args())))

@@ -21,6 +21,8 @@ export type Project = {
   domain: string;
   country_code: string;
   language_code: string;
+  /** How deep rank checks look: 10 = page 1 ... 100 = top 100. */
+  rank_depth: number;
   created_at: string;
   archived_at: string | null;
 };
@@ -174,6 +176,37 @@ export type TrackedKeyword = {
   device: "desktop" | "mobile";
   created_at: string;
 };
+/** A tracked keyword with its latest rank. position null = not in the top `depth` (or never checked). */
+export type TrackedKeywordRow = TrackedKeyword & {
+  position: number | null;
+  previous_position: number | null;
+  checked_at: string | null;
+  url: string | null;
+  depth: number | null;
+  pending: boolean;
+};
+export type RankHistoryPoint = { checked_at: string; position: number | null; url: string | null; depth: number };
+export type RankCheck = {
+  id: string;
+  project_id: string;
+  status: "running" | "done" | "failed";
+  trigger: "scheduled" | "manual";
+  depth: number;
+  keyword_count: number;
+  cost_usd: string;
+  error: string | null;
+  submitted_at: string;
+  completed_at: string | null;
+};
+export type RankCheckEstimate = {
+  keyword_count: number;
+  depth: number;
+  estimate_usd: string;
+  remaining_usd: string;
+  allowed: boolean;
+  running: boolean;
+};
+
 export type TrackKeywordsResult = { added: number; already_tracked: number; items: TrackedKeyword[] };
 
 export const formatNumber = (n: number | null | undefined) =>

@@ -41,4 +41,12 @@ Keyword research and domain overview show their cost before you run them (`?dry_
 reuse a result from the last 24 hours for free, and are limited to 10 paid requests a minute
 per user. Google Ads volume is an opt-in extra request.
 
+Rank tracking checks every tracked keyword once a day at 02:00 UTC (the worker must be
+running) and on "Check now". Each project sets how deep to look (top 30 by default). Results
+arrive through the worker's collector, which runs every 10 minutes.
+
+```
+make smoke ORG=<org id> ARGS="--serp example.com"   # one live rank check for --seed (about $0.013)
+```
+
 Inspired by [OpenSEO](https://github.com/every-app/open-seo) (MIT).
