@@ -47,3 +47,115 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm build
+
+  # Production images (docs/10). Built and started here because no developer machine
+  # needs Docker. Fake values only: this job never sees a real secret.
+  images:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+    env:
+      DB_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      LEAK_MARKER: LEAKCHECK-must-not-be-in-any-image
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Shell scripts pass shellcheck
+        run: shellcheck scripts/*.sh scripts/backup/*.sh
+
+      - name: Plant fake secret files (the server's build folder has infra/.env)
+        run: |
+          echo "SECRET=$LEAK_MARKER" > .env
+          echo "SECRET=$LEAK_MARKER" > infra/.env
+
+      - name: Build images
+        run: |
+          docker build -q -f docker/python.Dockerfile -t dhrona-python .
+          docker build -q -f docker/backup.Dockerfile -t dhrona-backup .
+          docker build -q -f docker/web.Dockerfile -t dhrona-web \
+            --build-arg NEXT_PUBLIC_API_BASE_URL=https://seo.example.test/api \
+            --build-arg NEXT_PUBLIC_SUPABASE_URL=https://project.supabase.test \
+            --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY=public-anon-key .
+
+      - name: No secrets in images; app images do not run as root
+        run: |
+          for image in dhrona-python dhrona-web; do
+            test "$(docker run --rm --entrypoint id "$image" -u)" != "0"
+          done
+          docker run --rm --entrypoint sh dhrona-python -c "! grep -rqs '$LEAK_MARKER' /app"
+          docker run --rm --entrypoint sh dhrona-web -c "! grep -rqs '$LEAK_MARKER' /web"
+          docker run --rm --entrypoint sh dhrona-backup -c "! grep -rqs '$LEAK_MARKER' /usr/local/bin"
+
+      - name: Migrations run from the api image
+        run: |
+          psql "$DB_URL" -q -f apps/api/tests/sql/supabase_stub.sql
+          docker run --rm --network host -e DATABASE_URL_DIRECT="$DB_URL" \
+            dhrona-python alembic -c apps/api/alembic.ini upgrade head
+
+      - name: API answers /health with database and Redis up
+        run: |
+          docker run -d --name api --network host \
+            -e APP_ENV=production -e DATABASE_URL="$DB_URL" -e REDIS_URL=redis://localhost:6379/0 \
+            -e SUPABASE_URL=https://project.supabase.test -e SUPABASE_ANON_KEY=anon \
+            -e SUPABASE_SERVICE_ROLE_KEY=service -e APP_ENCRYPTION_KEY=not-a-real-key \
+            -e CORS_ALLOWED_ORIGINS=https://seo.example.test dhrona-python
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:8000/health > health.json && break || sleep 1
+          done
+          cat health.json
+          grep -q '"status":"ok"' health.json || (docker logs api; exit 1)
+
+      - name: Worker starts
+        run: |
+          docker run -d --name worker --network host \
+            -e DATABASE_URL="$DB_URL" -e REDIS_URL=redis://localhost:6379/0 \
+            dhrona-python arq worker.main.WorkerSettings
+          sleep 10
+          docker logs worker 2>&1 | tail -20
+          test "$(docker inspect -f '{{.State.Running}}' worker)" = "true"
+          docker logs worker 2>&1 | grep -q "Starting worker for"
+
+      - name: Web answers
+        run: |
+          docker run -d --name web -p 3000:3000 dhrona-web
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -L -w '%{http_code}' http://localhost:3000/ || true)
+            [ "$code" = "200" ] && break || sleep 1
+          done
+          echo "web answered $code"
+          [ "$code" = "200" ] || (docker logs web; exit 1)
+
+      - name: Backup dumps, encrypts and can be decrypted and read back
+        run: |
+          mkdir -p backup-test/out && touch backup-test/rclone.conf
+          docker run --rm -v "$PWD/backup-test:/t" --entrypoint age-keygen dhrona-backup -o /t/key.txt
+          recipient=$(grep -o 'age1[0-9a-z]*' backup-test/key.txt)
+          docker run --rm --network host -v "$PWD/backup-test:/t" \
+            -e DATABASE_URL_DIRECT="$DB_URL" -e BACKUP_AGE_RECIPIENT="$recipient" \
+            -e BACKUP_RCLONE_REMOTE=/t/out -e RCLONE_CONFIG=/t/rclone.conf dhrona-backup
+          file=$(ls backup-test/out/*.dump.age)
+          docker run --rm -v "$PWD/backup-test:/t" --entrypoint sh dhrona-backup -c \
+            "age -d -i /t/key.txt '/t/out/$(basename "$file")' | pg_restore --list > /t/list.txt"
+          grep -q "TABLE DATA public organizations" backup-test/list.txt
+          grep -q "TABLE DATA auth users" backup-test/list.txt
+          ! grep -q "$LEAK_MARKER" backup-test/list.txt
+
+      - name: Backup failure is reported
+        run: |
+          ! docker run --rm dhrona-backup 2> err.txt
+          grep -q "backup FAILED: DATABASE_URL_DIRECT is not set" err.txt
+
+      - name: Container logs on failure
+        if: failure()
+        run: for c in api worker web; do docker logs "$c" 2>&1 | tail -40 || true; done
