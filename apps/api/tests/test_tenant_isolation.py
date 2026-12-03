@@ -36,6 +36,22 @@ def add_research_rows(db: str, org_id: str, project_id: str) -> dict[str, str]:
             "language_code) VALUES (%s, %s, %s, 'secret keyword', 'IN', 'en')",
             (ids["tracked"], org_id, project_id),
         )
+        batch = str(uuid.uuid4())
+        conn.execute(
+            "INSERT INTO rank_check_batches (id, org_id, project_id, status, trigger, depth) "
+            "VALUES (%s, %s, %s, 'done', 'manual', 30)",
+            (batch, org_id, project_id),
+        )
+        conn.execute(
+            "INSERT INTO rank_check_tasks (id, org_id, batch_id, tracked_keyword_id, attempt, "
+            "status, position) VALUES (%s, %s, %s, %s, 1, 'done', 4)",
+            (str(uuid.uuid4()), org_id, batch, ids["tracked"]),
+        )
+        conn.execute(
+            "INSERT INTO rank_results (id, org_id, tracked_keyword_id, batch_id, position, depth) "
+            "VALUES (%s, %s, %s, %s, 4, 30)",
+            (str(uuid.uuid4()), org_id, ids["tracked"], batch),
+        )
     return ids
 
 
@@ -80,6 +96,11 @@ ENDPOINTS = [
     ("GET", "/api/domain-overviews/{overview}", None),
     ("GET", "/api/projects/{project}/tracked-keywords", None),
     ("POST", "/api/projects/{project}/tracked-keywords", {"keywords": ["x"]}),
+    ("GET", "/api/tracked-keywords/{tracked}/history", None),
+    ("POST", "/api/projects/{project}/rank-checks", None),
+    ("POST", "/api/projects/{project}/rank-checks?dry_run=true", None),
+    ("GET", "/api/projects/{project}/rank-checks", None),
+    ("PATCH", "/api/projects/{project}", {"rank_depth": 100}),
     ("DELETE", "/api/tracked-keywords/{tracked}", None),
 ]
 

@@ -76,6 +76,9 @@ RESEARCH_TABLES = (
     "keyword_research_results",
     "domain_overviews",
     "tracked_keywords",
+    "rank_check_batches",
+    "rank_check_tasks",
+    "rank_results",
 )
 
 
@@ -119,6 +122,8 @@ def test_anon_has_no_access(db, table) -> None:
         "UPDATE public.keyword_research_runs SET cost_usd = 0",
         "DELETE FROM public.keyword_research_results",
         "UPDATE public.domain_overviews SET data = '{}'",
+        "UPDATE public.rank_results SET position = 1",
+        "DELETE FROM public.rank_check_batches",
         "INSERT INTO public.tracked_keywords (id, org_id, project_id, keyword, country_code, "
         "language_code) VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), "
         "'x', 'IN', 'en')",

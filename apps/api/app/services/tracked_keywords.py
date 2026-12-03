@@ -6,18 +6,35 @@ project may track at most MAX_ACTIVE_PER_PROJECT keywords.
 """
 
 import uuid
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.access import CAN_RUN_PAID_TOOLS, forbidden, not_found, require_project
 from app.auth import CurrentUser
 from app.errors import ApiError
 from app.pagination import encode_cursor, paginate
-from app.schemas import Page, TrackedKeywordOut, TrackKeywordsRequest, TrackKeywordsResult
+from app.schemas import (
+    Page,
+    RankHistoryPoint,
+    TrackedKeywordOut,
+    TrackedKeywordRow,
+    TrackKeywordsRequest,
+    TrackKeywordsResult,
+)
 from app.services.research import market, seed_key
-from core.db.models import OrgMember, Project, Role, TrackedKeyword
+from core.db.models import (
+    OrgMember,
+    Project,
+    RankCheckTask,
+    RankResult,
+    RankTaskStatus,
+    Role,
+    TrackedKeyword,
+)
 
 MAX_ACTIVE_PER_PROJECT = 1000
 MAX_KEYWORD_CHARS = 200
@@ -118,7 +135,7 @@ async def track(
 
 async def list_tracked(
     session: AsyncSession, user: CurrentUser, project_id: uuid.UUID, limit: int, cursor: str | None
-) -> Page[TrackedKeywordOut]:
+) -> Page[TrackedKeywordRow]:
     project, _ = await require_project(session, project_id, user)
     stmt = select(TrackedKeyword).where(
         TrackedKeyword.org_id == project.org_id,
@@ -136,10 +153,81 @@ async def list_tracked(
     if len(rows) > limit:
         last = rows[limit - 1]
         next_cursor = encode_cursor(last.created_at, last.id)
-    return Page[TrackedKeywordOut](
-        items=[TrackedKeywordOut.model_validate(r) for r in rows[:limit]],
-        next_cursor=next_cursor,
+    rows = rows[:limit]
+    ids = [r.id for r in rows]
+
+    # The two newest results per keyword: the latest position and the one before it.
+    ranked = (
+        select(
+            RankResult,
+            func.row_number()
+            .over(partition_by=RankResult.tracked_keyword_id, order_by=RankResult.checked_at.desc())
+            .label("n"),
+        )
+        .where(RankResult.org_id == project.org_id, RankResult.tracked_keyword_id.in_(ids))
+        .subquery()
     )
+    latest = aliased(RankResult, ranked)
+    recent: dict[uuid.UUID, list[RankResult]] = {}
+    for result in (
+        await session.scalars(select(latest).where(ranked.c.n <= 2).order_by(ranked.c.n))
+    ).all():
+        recent.setdefault(result.tracked_keyword_id, []).append(result)
+    pending = set(
+        (
+            await session.scalars(
+                select(RankCheckTask.tracked_keyword_id).where(
+                    RankCheckTask.org_id == project.org_id,
+                    RankCheckTask.tracked_keyword_id.in_(ids),
+                    RankCheckTask.status == RankTaskStatus.queued,
+                )
+            )
+        ).all()
+    )
+
+    items = []
+    for row in rows:
+        item = TrackedKeywordRow.model_validate(row)
+        results = recent.get(row.id, [])
+        if results:
+            item.position = results[0].position
+            item.checked_at = results[0].checked_at
+            item.url = results[0].url
+            item.depth = results[0].depth
+        if len(results) > 1:
+            item.previous_position = results[1].position
+        item.pending = row.id in pending
+        items.append(item)
+    return Page[TrackedKeywordRow](items=items, next_cursor=next_cursor)
+
+
+async def history(
+    session: AsyncSession, user: CurrentUser, tracked_id: uuid.UUID, days: int
+) -> list[RankHistoryPoint]:
+    """Position history for one keyword, oldest first."""
+    keyword: TrackedKeyword | None = await session.scalar(
+        select(TrackedKeyword)
+        .join(OrgMember, OrgMember.org_id == TrackedKeyword.org_id)
+        .join(Project, Project.id == TrackedKeyword.project_id)
+        .where(
+            TrackedKeyword.id == tracked_id,
+            OrgMember.user_id == user.id,
+            Project.archived_at.is_(None),
+        )
+    )
+    if keyword is None:
+        raise not_found()
+    since = datetime.now(UTC) - timedelta(days=days)
+    results = await session.scalars(
+        select(RankResult)
+        .where(
+            RankResult.org_id == keyword.org_id,
+            RankResult.tracked_keyword_id == keyword.id,
+            RankResult.checked_at >= since,
+        )
+        .order_by(RankResult.checked_at)
+    )
+    return [RankHistoryPoint.model_validate(r) for r in results.all()]
 
 
 async def stop_tracking(session: AsyncSession, user: CurrentUser, tracked_id: uuid.UUID) -> None:

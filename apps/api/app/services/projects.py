@@ -97,6 +97,8 @@ async def update_project(
         project.country_code = body.country_code.upper()
     if body.language_code is not None:
         project.language_code = body.language_code.lower()
+    if body.rank_depth is not None:
+        project.rank_depth = body.rank_depth
     await session.commit()
     return ProjectOut.model_validate(project)
 

@@ -38,6 +38,9 @@ SUPABASE_URL = "https://test-project.supabase.co"
 ISSUER = f"{SUPABASE_URL}/auth/v1"
 KID = "test-key-1"
 TABLES = [
+    "rank_results",
+    "rank_check_tasks",
+    "rank_check_batches",
     "keyword_research_results",
     "keyword_research_runs",
     "domain_overviews",

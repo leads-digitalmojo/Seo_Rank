@@ -16,14 +16,17 @@ from app.schemas import (
     LocationOut,
     Page,
     PaidEstimate,
+    RankCheckEstimate,
+    RankCheckOut,
+    RankHistoryPoint,
     ResearchRequest,
     ResearchRunOut,
     ResearchRunSummary,
-    TrackedKeywordOut,
+    TrackedKeywordRow,
     TrackKeywordsRequest,
     TrackKeywordsResult,
 )
-from app.services import research, tracked_keywords
+from app.services import rank, research, tracked_keywords
 from core.providers.dataforseo.locations import LABS_LOCATIONS
 from core.usage.metering import Meter
 
@@ -117,14 +120,14 @@ async def get_domain_overview(
     return await research.get_overview(session, user, overview_id)
 
 
-@router.get("/projects/{project_id}/tracked-keywords", response_model=Page[TrackedKeywordOut])
+@router.get("/projects/{project_id}/tracked-keywords", response_model=Page[TrackedKeywordRow])
 async def list_tracked_keywords(
     project_id: uuid.UUID,
     user: CurrentUserDep,
     session: SessionDep,
     limit: Limit = DEFAULT_LIMIT,
     cursor: str | None = None,
-) -> Page[TrackedKeywordOut]:
+) -> Page[TrackedKeywordRow]:
     return await tracked_keywords.list_tracked(session, user, project_id, limit, cursor)
 
 
@@ -145,3 +148,44 @@ async def stop_tracking(
 ) -> Response:
     await tracked_keywords.stop_tracking(session, user, tracked_id)
     return Response(status_code=204)
+
+
+@router.get("/tracked-keywords/{tracked_id}/history", response_model=list[RankHistoryPoint])
+async def keyword_history(
+    tracked_id: uuid.UUID,
+    user: CurrentUserDep,
+    session: SessionDep,
+    days: Annotated[int, Query(ge=1, le=730)] = 90,
+) -> list[RankHistoryPoint]:
+    return await tracked_keywords.history(session, user, tracked_id, days)
+
+
+@router.post(
+    "/projects/{project_id}/rank-checks",
+    response_model=RankCheckOut | RankCheckEstimate,
+    status_code=202,
+)
+async def check_ranks_now(
+    project_id: uuid.UUID,
+    user: CurrentUserDep,
+    session: SessionDep,
+    factory: DataForSeoFactoryDep,
+    meter: MeterDep,
+    limiter: RateLimiterDep,
+    dry_run: DryRun = False,
+) -> RankCheckOut | RankCheckEstimate:
+    """Queue a check of every tracked keyword now. Results arrive within about 2 hours."""
+    if not dry_run:
+        await enforce_paid_limit(limiter, user)
+    return await rank.check_now(session, user, project_id, factory, meter, dry_run)
+
+
+@router.get("/projects/{project_id}/rank-checks", response_model=Page[RankCheckOut])
+async def list_rank_checks(
+    project_id: uuid.UUID,
+    user: CurrentUserDep,
+    session: SessionDep,
+    limit: Limit = DEFAULT_LIMIT,
+    cursor: str | None = None,
+) -> Page[RankCheckOut]:
+    return await rank.list_checks(session, user, project_id, limit, cursor)

@@ -103,6 +103,8 @@ class ProjectUpdate(BaseModel):
     domain: str | None = Field(default=None, min_length=1, max_length=300)
     country_code: str | None = Field(default=None, pattern=r"^[A-Za-z]{2}$")
     language_code: str | None = Field(default=None, pattern=r"^[A-Za-z]{2,3}(-[A-Za-z]{2})?$")
+    # How deep daily rank checks look (10 = page 1 ... 100 = top 100), in steps of 10.
+    rank_depth: int | None = Field(default=None, ge=10, le=100, multiple_of=10)
 
 
 class ProjectOut(BaseModel):
@@ -114,6 +116,7 @@ class ProjectOut(BaseModel):
     domain: str
     country_code: str
     language_code: str
+    rank_depth: int
     created_at: datetime
     archived_at: datetime | None
 
@@ -266,6 +269,50 @@ class TrackedKeywordOut(BaseModel):
     language_code: str
     device: str
     created_at: datetime
+
+
+class TrackedKeywordRow(TrackedKeywordOut):
+    """A tracked keyword with its latest rank (docs/05 "list with latest position and change")."""
+
+    position: int | None = None  # None: not in the top `depth`, or never checked
+    previous_position: int | None = None
+    checked_at: datetime | None = None  # None: never checked
+    url: str | None = None
+    depth: int | None = None
+    pending: bool = False  # a check of this keyword is waiting for results
+
+
+class RankHistoryPoint(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    checked_at: datetime
+    position: int | None
+    url: str | None
+    depth: int
+
+
+class RankCheckEstimate(BaseModel):
+    keyword_count: int
+    depth: int
+    estimate_usd: Decimal
+    remaining_usd: Decimal
+    allowed: bool
+    running: bool  # a check is already in progress
+
+
+class RankCheckOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    project_id: uuid.UUID
+    status: str
+    trigger: str
+    depth: int
+    keyword_count: int
+    cost_usd: Decimal
+    error: str | None
+    submitted_at: datetime
+    completed_at: datetime | None
 
 
 class TrackKeywordsResult(BaseModel):

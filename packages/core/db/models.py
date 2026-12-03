@@ -101,7 +101,12 @@ class OrgInvitation(Base):
 
 class Project(Base):
     __tablename__ = "projects"
-    __table_args__ = (Index("ix_projects_org_id_created_at", "org_id", "created_at"),)
+    __table_args__ = (
+        Index("ix_projects_org_id_created_at", "org_id", "created_at"),
+        CheckConstraint(
+            "rank_depth BETWEEN 10 AND 100 AND rank_depth % 10 = 0", name="rank_depth_valid"
+        ),
+    )
 
     id: Mapped[uuid.UUID] = uuid_pk()
     org_id: Mapped[uuid.UUID] = mapped_column(
@@ -116,6 +121,8 @@ class Project(Base):
     )
     created_at: Mapped[datetime] = created_at_col()
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # How deep daily rank checks look: 10 = page 1 only, 30 = top 30 (default), up to 100.
+    rank_depth: Mapped[int] = mapped_column(Integer, nullable=False, server_default="30")
 
 
 # ---------------------------------------------------------------------------
@@ -357,3 +364,116 @@ class TrackedKeyword(Base):
         ForeignKey("profiles.id", ondelete="SET NULL")
     )
     created_at: Mapped[datetime] = created_at_col()
+
+
+# ---------------------------------------------------------------------------
+# Rank tracking (docs/07 "Rank checks", M4). A batch is one check of a project's
+# tracked keywords. Each keyword gets one or more queued SERP tasks (a second read
+# when the first failed or looks wrong); the best read becomes its rank result.
+# ---------------------------------------------------------------------------
+
+
+class RankCheckStatus(StrEnum):
+    running = "running"  # tasks queued at DataForSEO, results not all collected
+    done = "done"
+    failed = "failed"  # nothing could be checked (budget, provider error)
+
+
+class RankTaskStatus(StrEnum):
+    queued = "queued"
+    done = "done"
+    failed = "failed"
+
+
+class RankCheckBatch(Base):
+    __tablename__ = "rank_check_batches"
+    __table_args__ = (
+        CheckConstraint(f"status IN ({_values(RankCheckStatus)})", name="status_valid"),
+        CheckConstraint("trigger IN ('scheduled', 'manual')", name="trigger_valid"),
+        Index(
+            "ix_rank_check_batches_org_project_submitted", "org_id", "project_id", "submitted_at"
+        ),
+        # At most one running check per project: a second "check now" cannot pay twice.
+        Index(
+            "uq_rank_check_batches_one_running",
+            "project_id",
+            unique=True,
+            postgresql_where="status = 'running'",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    trigger: Mapped[str] = mapped_column(String(16), nullable=False)
+    depth: Mapped[int] = mapped_column(Integer, nullable=False)
+    keyword_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    cost_usd: Mapped[Decimal] = mapped_column(USD, nullable=False, server_default="0")
+    error: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("profiles.id", ondelete="SET NULL")
+    )
+    submitted_at: Mapped[datetime] = created_at_col()
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class RankCheckTask(Base):
+    """One queued Google search (one read) for one tracked keyword in a batch."""
+
+    __tablename__ = "rank_check_tasks"
+    __table_args__ = (
+        CheckConstraint(f"status IN ({_values(RankTaskStatus)})", name="status_valid"),
+        Index("ix_rank_check_tasks_org_batch", "org_id", "batch_id"),
+        Index("ix_rank_check_tasks_status_posted", "status", "posted_at"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    batch_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("rank_check_batches.id", ondelete="CASCADE"), nullable=False
+    )
+    tracked_keyword_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tracked_keywords.id", ondelete="CASCADE"), nullable=False
+    )
+    attempt: Mapped[int] = mapped_column(Integer, nullable=False)  # 1, 2 or 3
+    provider_task_id: Mapped[str | None] = mapped_column(Text)  # DataForSEO task id
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    position: Mapped[int | None] = mapped_column(Integer)
+    url: Mapped[str | None] = mapped_column(Text)
+    serp_features: Mapped[list[str]] = mapped_column(JSONB, nullable=False, server_default="[]")
+    error: Mapped[str | None] = mapped_column(Text)
+    posted_at: Mapped[datetime] = created_at_col()
+    collected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class RankResult(Base):
+    """A keyword's position from one check. position None = not in the top `depth`."""
+
+    __tablename__ = "rank_results"
+    __table_args__ = (
+        UniqueConstraint("batch_id", "tracked_keyword_id"),
+        Index("ix_rank_results_org_keyword_checked", "org_id", "tracked_keyword_id", "checked_at"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    org_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    tracked_keyword_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tracked_keywords.id", ondelete="CASCADE"), nullable=False
+    )
+    batch_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("rank_check_batches.id", ondelete="CASCADE"), nullable=False
+    )
+    checked_at: Mapped[datetime] = created_at_col()
+    position: Mapped[int | None] = mapped_column(Integer)
+    url: Mapped[str | None] = mapped_column(Text)
+    serp_features: Mapped[list[str]] = mapped_column(JSONB, nullable=False, server_default="[]")
+    depth: Mapped[int] = mapped_column(Integer, nullable=False)
