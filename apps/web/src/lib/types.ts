@@ -82,3 +82,99 @@ export function formatUsd(value: string | number | null | undefined): string {
 }
 
 export const canManage = (role: Role | undefined) => role === "owner" || role === "admin";
+/** docs/09: viewers can read results but not run paid tools. */
+export const canRunPaid = (role: Role | undefined) =>
+  role === "owner" || role === "admin" || role === "member";
+
+// ---------------------------------------------------------------- M3: research
+
+export type Location = { country_code: string; name: string; languages: string[] };
+
+/** Answer to ?dry_run=true. Money values are decimal strings. */
+export type PaidEstimate = {
+  estimate_usd: string;
+  cached: boolean;
+  cached_id: string | null;
+  remaining_usd: string;
+  allowed: boolean;
+};
+
+export type MonthlyVolume = { year: number; month: number; search_volume: number | null };
+
+export type ResearchResult = {
+  keyword: string;
+  search_volume: number | null;
+  ads_search_volume: number | null;
+  cpc: number | null;
+  competition: number | null;
+  competition_level: string | null;
+  difficulty: number | null;
+  intent: string | null;
+  trend: MonthlyVolume[];
+};
+
+export type ResearchRunSummary = {
+  id: string;
+  project_id: string;
+  seed: string;
+  country_code: string;
+  language_code: string;
+  result_limit: number;
+  exact_volume: boolean;
+  status: string;
+  total_count: number | null;
+  result_count: number;
+  cost_usd: string;
+  created_at: string;
+};
+export type ResearchRun = ResearchRunSummary & {
+  cached: boolean;
+  note: string | null;
+  results: ResearchResult[];
+};
+
+export type DomainKeyword = {
+  keyword: string;
+  position: number | null;
+  url: string | null;
+  search_volume: number | null;
+  traffic: number | null;
+  cpc: number | null;
+  difficulty: number | null;
+};
+export type DomainOverviewData = {
+  domain: string;
+  organic_traffic: number | null;
+  organic_keywords: number | null;
+  paid_traffic: number | null;
+  paid_keywords: number | null;
+  positions: Record<string, number>;
+  top_keywords: DomainKeyword[];
+  has_data: boolean;
+  note: string | null;
+  top_limit: number;
+};
+export type DomainOverviewSummary = {
+  id: string;
+  project_id: string;
+  domain: string;
+  country_code: string;
+  language_code: string;
+  cost_usd: string;
+  fetched_at: string;
+};
+export type DomainOverview = DomainOverviewSummary & { data: DomainOverviewData; cached: boolean };
+
+export type TrackedKeyword = {
+  id: string;
+  project_id: string;
+  keyword: string;
+  country_code: string;
+  language_code: string;
+  device: "desktop" | "mobile";
+  created_at: string;
+};
+export type TrackKeywordsResult = { added: number; already_tracked: number; items: TrackedKeyword[] };
+
+export const formatNumber = (n: number | null | undefined) =>
+  n == null ? "–" : Math.round(n).toLocaleString();

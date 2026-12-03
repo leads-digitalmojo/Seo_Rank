@@ -1,13 +1,15 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
+import { MarketPicker } from "@/components/app/project";
 import { FormError } from "@/components/form-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { canManage, type Org, type Page, type Project } from "@/lib/types";
+import { canManage, type Location, type Org, type Page, type Project } from "@/lib/types";
 import { useApi } from "@/lib/use-api";
 
 export function ProjectsView() {
@@ -53,14 +55,19 @@ export function ProjectsView() {
       ) : (
         <ul className="divide-y rounded-xl border">
           {projects.data?.items.map((p) => (
-            <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-4">
-              <div className="flex flex-col">
-                <span className="font-medium">{p.name}</span>
-                <span className="text-sm text-muted-foreground">{p.domain}</span>
-              </div>
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {p.country_code} · {p.language_code}
-              </span>
+            <li key={p.id}>
+              <Link
+                href={`/app/${orgId}/projects/${p.id}/keywords`}
+                className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 hover:bg-muted/30"
+              >
+                <div className="flex flex-col">
+                  <span className="font-medium">{p.name}</span>
+                  <span className="text-sm text-muted-foreground">{p.domain}</span>
+                </div>
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {p.country_code} · {p.language_code}
+                </span>
+              </Link>
             </li>
           ))}
         </ul>
@@ -73,6 +80,11 @@ function CreateProject({ orgId, onDone }: { orgId: string; onDone: () => void })
   const api = useApi();
   const queryClient = useQueryClient();
   const [form, setForm] = useState({ name: "", domain: "", country_code: "IN", language_code: "en" });
+  const locations = useQuery({
+    queryKey: ["locations"],
+    queryFn: () => api<Location[]>("/locations"),
+    staleTime: Infinity,
+  });
   const create = useMutation({
     mutationFn: () =>
       api<Project>(`/orgs/${orgId}/projects`, { method: "POST", body: JSON.stringify(form) }),
@@ -102,13 +114,15 @@ function CreateProject({ orgId, onDone }: { orgId: string; onDone: () => void })
         <Label htmlFor="p-domain">Domain</Label>
         <Input id="p-domain" required placeholder="example.com" {...field("domain")} />
       </div>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="p-country">Country code</Label>
-        <Input id="p-country" required pattern="[A-Za-z]{2}" maxLength={2} {...field("country_code")} />
-      </div>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="p-lang">Language code</Label>
-        <Input id="p-lang" required pattern="[A-Za-z]{2,3}" maxLength={3} {...field("language_code")} />
+      <div className="flex flex-col gap-2 sm:col-span-2">
+        <span className="text-sm font-medium">Country and language</span>
+        <MarketPicker
+          idPrefix="p"
+          locations={locations.data}
+          country={form.country_code}
+          language={form.language_code}
+          onChange={(country_code, language_code) => setForm({ ...form, country_code, language_code })}
+        />
       </div>
       <div className="flex items-center gap-3 sm:col-span-2">
         <Button type="submit" disabled={create.isPending}>

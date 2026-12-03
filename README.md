@@ -32,7 +32,13 @@ estimate, reserve against the org's monthly budget, call, then settle on the rea
 ```
 make smoke ORG=<org id>                       # one real Labs call (about $0.01), metered
 make smoke ORG=<org id> ARGS="--prices"       # also check pricing.py against the account
+make smoke ORG=<org id> ARGS="--domain example.com --ads"   # domain overview + Google Ads volume (about $0.13)
 make reconcile                                # weekly: metered spend vs DataForSEO's charges
+make locations                                # free: supported countries and languages are current
 ```
+
+Keyword research and domain overview show their cost before you run them (`?dry_run=true`),
+reuse a result from the last 24 hours for free, and are limited to 10 paid requests a minute
+per user. Google Ads volume is an opt-in extra request.
 
 Inspired by [OpenSEO](https://github.com/every-app/open-seo) (MIT).
