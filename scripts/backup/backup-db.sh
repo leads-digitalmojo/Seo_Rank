@@ -23,10 +23,15 @@ trap 'rm -rf "$WORK"' EXIT
 alert() {
     echo "backup FAILED: $1" >&2
     if [ -n "${OPS_ALERT_EMAIL:-}" ] && [ -n "${ZEPTOMAIL_TOKEN:-}" ]; then
+        token=$ZEPTOMAIL_TOKEN
+        case "$token" in
+            [Zz]oho-enczapikey*) ;;
+            *) token="Zoho-enczapikey $token" ;;
+        esac
         body=$(printf '{"from":{"address":"%s","name":"%s"},"to":[{"email_address":{"address":"%s"}}],"subject":"Database backup failed","textbody":"The nightly database backup failed at %s: %s. Check /var/log/dhrona-backup.log on the server."}' \
             "${EMAIL_FROM_ADDRESS:-}" "${EMAIL_FROM_NAME:-Dhrona SEO}" "$OPS_ALERT_EMAIL" "$STAMP" "$1")
         curl -sS -o /dev/null --max-time 20 -X POST "${ZEPTOMAIL_API_URL:-https://api.zeptomail.com/v1.1/email}" \
-            -H "Authorization: $ZEPTOMAIL_TOKEN" -H "Content-Type: application/json" \
+            -H "Authorization: $token" -H "Content-Type: application/json" \
             --data "$body" || echo "the alert email could not be sent either" >&2
     fi
     exit 1
