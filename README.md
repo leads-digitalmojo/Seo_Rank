@@ -49,4 +49,17 @@ arrive through the worker's collector, which runs every 10 minutes.
 make smoke ORG=<org id> ARGS="--serp example.com"   # one live rank check for --seed (about $0.013)
 ```
 
+Site audit crawls up to 500 pages of a project's site (5,000 at most) in the worker, about two
+pages a second, obeying robots.txt and its Crawl-delay. It checks broken links, titles,
+descriptions, headings, canonicals, noindex, redirects, speed, thin and duplicate pages, and
+can add opt-in Lighthouse scores for up to 10 pages ($0.005 each, shown before you start).
+The crawler refuses private, internal and cloud-metadata addresses, and checks again after
+every redirect. Page HTML and Lighthouse reports go to S3 when `S3_BUCKET` is set; without it,
+nothing is stored and the downloads are hidden. When an audit finishes, the person who
+started it gets an email.
+
+```
+make smoke ORG=<org id> ARGS="--lighthouse https://example.com/"   # one Lighthouse report ($0.005)
+```
+
 Inspired by [OpenSEO](https://github.com/every-app/open-seo) (MIT).
